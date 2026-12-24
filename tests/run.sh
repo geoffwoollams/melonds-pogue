@@ -22,8 +22,14 @@ is() { [ "$2" = "$3" ] && ok || bad "$1: $2, not $3"; }
 json() { python3 -I -c 'import json, sys
 d = json.load(open(sys.argv[1]))
 print(eval(sys.argv[2]))' "$1" "$2" 2>&1 | tail -1; }
+# every start of the program goes by here: a signal that the test doesn't expect fails it all, also from a copy in the background
+ended() { # NAME STATUS [EXPECTED]
+    [ "$2" -le 128 ] || [ "$2" = "${3:-}" ] || echo "$1: ended by signal $(($2 - 128))" >> "$work/signals"
+}
+: > "$work/signals"
 info() { # PATH EXPRESSION EXPECTED
     timeout $((30 * slower)) "$program" info "$work/games/$1" --icons "$work/icons" > "$work/info.json" 2> /dev/null
+    ended "info $1" $?
     is "info $1: $2" "$(json "$work/info.json" "$2")" "$3"
 }
 info "Test Game.nds" 'd[0]["name"], d[0]["id"], d[0]["region"], d[0]["homebrew"], len(d)' "('Test Game: The Second Line', 'TSTE', 'USA', False, 1)"
@@ -43,8 +49,8 @@ for each in dsi.nds:dsi-only cut.nds:damaged empty.nds:damaged noise.nds:damaged
     noise.7z:damaged two.zip:several-games none.zip:not-ds cut.zip:damaged nothing.nds:missing; do
     info "odd/${each%:*}" 'd["error"]["code"]' "${each#*:}"
 done
-"$program" settings > "$work/settings.json"; is settings "$(json "$work/settings.json" 'all("default" in x for x in d)')" True
-"$program" controllers > "$work/controllers.json" 2> /dev/null; is controllers "$(json "$work/controllers.json" 'type(d).__name__')" list
+"$program" settings > "$work/settings.json"; ended settings $?; is settings "$(json "$work/settings.json" 'all("default" in x for x in d)')" True
+"$program" controllers > "$work/controllers.json" 2> /dev/null; ended controllers $?; is controllers "$(json "$work/controllers.json" 'type(d).__name__')" list
 "$program" nonsense 2> /dev/null; is "a command that isn't one" $? 2
 "$program" launch 2> /dev/null; is "launch without a game" $? 2
 
@@ -54,7 +60,9 @@ play() {
     local dir=$work/$name; mkdir -p "$dir"; sed "s#@#$dir/#g" > "$dir/script"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" MELONDS_POGUE_DATA="${DATA:-$dir/data}" \
         MELONDS_POGUE_SCRIPT="$dir/script" timeout -k 5 $((60 * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
-    is "$name: exit status" $? "$status"
+    local got=$?
+    ended "$name" $got "$status"; is "$name: exit status" $got "$status"
+    [ $got = "$status" ]
 }
 code() { is "$1: code" "$(json "$work/$1/out" 'd["error"]["code"]')" "$2"; }
 log() { grep -q "$2" "$work/$1/data/log.txt" && ok || bad "$1: no \"$2\" in log.txt"; }
@@ -122,7 +130,7 @@ S
 { passed=0 failed=0
 play saves "$game" 0 <<< "60 press a 4
 130 quit"
-MELONDS_POGUE_DATA=$work/saves/data "$program" saves "$game" > "$work/saves.json"
+MELONDS_POGUE_DATA=$work/saves/data "$program" saves "$game" > "$work/saves.json"; ended saves $?
 is saves "$(json "$work/saves.json" d)" "{'saves': ['saves/TSTE/game.sav'], 'shared': False}"
 whole software 1; } > "$work/1.log" 2>&1 &
 
@@ -208,7 +216,8 @@ sees menu/pen 0.5 0.75 - 255 0
 part 3; } > "$work/3.log" 2>&1 &
 
 { passed=0 failed=0
-play crash "$game" 139 <<< "10 crash"; code crash crashed
+{ play crash "$game" 139 <<< "10 crash"; } 2> /dev/null # (bash would tell of it)
+code crash crashed
 play dsi "$work/games/odd/dsi.nds" 1 <<< "1 quit"; code dsi dsi-only
 play cut "$work/games/odd/cut.nds" 1 <<< "1 quit"; code cut damaged
 play none "$work/games/none.nds" 1 <<< "1 quit"; code none missing
@@ -221,11 +230,13 @@ play settings "$game" 0 --set birthday=02-29 --set player_name="A Name Of Many L
 DATA=/proc/nothing play folder "$game" 1 <<< "1 quit"; code folder data-folder
 play option "$game" 2 --nonsense x <<< "1 quit"
 mkdir -p "$work/window"
-env SDL_VIDEO_DRIVER=nonsense MELONDS_POGUE_DATA="$work/window/data" timeout $((20 * slower)) "$program" launch "$game" > "$work/window/out" 2> /dev/null; code window no-window
+env SDL_VIDEO_DRIVER=nonsense MELONDS_POGUE_DATA="$work/window/data" timeout $((20 * slower)) "$program" launch "$game" > "$work/window/out" 2> /dev/null
+is "window: exit status" $? 1; code window no-window
 # the same game twice, with the same save
 DATA=$work/twice play twice-1 "$game" 0 <<< "200 quit" &
 for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/twice/log.txt" && break; sleep 0.1; done
-DATA=$work/twice play twice-2 "$game" 1 <<< "1 quit"; code twice-2 already-running; wait $!
+DATA=$work/twice play twice-2 "$game" 1 <<< "1 quit"; code twice-2 already-running
+wait $! && ok || bad "twice-1 ended wrongly"
 # files of the player's that are broken
 mkdir -p "$work/broken/data/saves/TSTE" "$work/broken/data/states/TSTE"
 : > "$work/broken/data/saves/TSTE/game.sav"; echo x > "$work/broken/data/states/TSTE/slot1.state"
@@ -258,7 +269,7 @@ stuck() {
     for ((i = 0; i < 600 * slower; i++)); do grep -qs "^hang" "$dir/data/log.txt" && break; sleep 0.05; done
     if [ "$how" = term ]; then sleep 0.5; start=${EPOCHREALTIME/./}; kill -TERM $pid; else start=${EPOCHREALTIME/./}; fi
     while kill -0 $pid 2> /dev/null; do [ $(((${EPOCHREALTIME/./} - start) / 1000)) -lt $((30000 * slower)) ] || kill -9 $pid; sleep 0.02; done
-    wait $pid; got=$?; took=$(((${EPOCHREALTIME/./} - start) / 1000))
+    wait $pid; got=$?; ended "$name" $got; took=$(((${EPOCHREALTIME/./} - start) / 1000))
     echo "$name: gone after $took ms" >> "$work/times"
     [ $got = 0 ] && [ $took -lt $((most * slower)) ] && ok || bad "$name: exit status $got after $took ms"
 }
@@ -352,7 +363,7 @@ else
         local each=() i
         for i in 1 2 3; do play "$1-$i" "$game" 0 --set player_name=Sam <<< "$(($2 + i * 20)) report
 $(($2 + 20 + i * 20)) quit" & each+=($!); sleep 0.6; done
-        wait "${each[@]}"
+        for i in 1 2 3; do wait "${each[i - 1]}" && ok || bad "$1-$i ended wrongly"; done
     }
     rooms quiet 200
     is "names" "$(sed -n 's/^game: .* player //p' "$work"/quiet-*/data/log.txt | sort | tr '\n' ,)" "Sam,Sam 2,Sam 3,"
@@ -377,8 +388,9 @@ for ((i = 0; i < 60 * slower; ++i)); do
     grep -qs "^started" "$work/stopped/data/log.txt" && grep -qs "^started" "$work/waiting/data/log.txt" && break; sleep 0.5
 done
 sleep 1; kill -STOP $stopped; sleep 7; kill -CONT $stopped
-wait $stopped; is "stopped: exit status" $? 0
-wait $waiting; is "waiting: exit status" $? 0
+for each in stopped waiting; do
+    wait ${!each}; got=$?; ended $each $got; is "$each: exit status" $got 0
+done
 log stopped "^carried on after [6-9] seconds"
 id=$(sed -n 's/^wireless: \(.*\) is gone: nothing was heard of it/\1/p' "$work/waiting/data/log.txt" | head -1)
 is "waiting: found the other again" "$([ -n "$id" ] && grep -c "^wireless: found $id" "$work/waiting/data/log.txt")" 2
@@ -390,6 +402,11 @@ for i in {1..12}; do
     read -r good wrong < "$work/$i.count" || { good=0 wrong=1; echo "FAILED: part $i didn't end"; }
     passed=$((passed + good)) failed=$((failed + wrong))
 done
+# and what a copy says itself, whoever started it
+for each in $(grep -rl --include=log.txt --include=log.old.txt "^error crashed" "$work"); do
+    [[ $each == "$work"/crash/* ]] || echo "${each#"$work"/}: it crashed" >> "$work/signals"
+done
+is "ended by signals nobody sent" "$(tr '\n' ';' < "$work/signals")" ""
 is "the games are as they were" "$(cd "$work/games" && find . | sort | xargs -d '\n' stat -c '%n %s %Y' | sha256sum)" "$before"
 echo "$passed passed, $failed failed"
 [ $failed = 0 ]
