@@ -274,7 +274,9 @@ stuck() {
     [ $got = 0 ] && [ $took -lt $((most * slower)) ] && ok || bad "$name: exit status $got after $took ms"
 }
 unwritten() { [ ! -e "$work/$1/data/saves/TSTE/game.sav" ] && ok || bad "$1: a save in the middle of being made was written"; }
-written() { is "$1: the save" "$(od -An -tu1 -j16 -N1 "$work/$1/data/saves/TSTE/game.sav" 2> /dev/null | tr -d ' ')" 8; }
+written() { # (on a slow disk it is there a moment after the program has gone)
+    for ((i = 0; i < 100 * slower; i++)); do [ -s "$work/$1/data/saves/TSTE/game.sav" ] && break; sleep 0.1; done
+    is "$1: the save" "$(od -An -tu1 -j16 -N1 "$work/$1/data/saves/TSTE/game.sav" 2> /dev/null | tr -d ' ')" 8; }
 { passed=0 failed=0
 stuck healthy 1500 term <<< "50 press a 4
 150 hang picture 1"; written healthy
@@ -396,6 +398,36 @@ id=$(sed -n 's/^wireless: \(.*\) is gone: nothing was heard of it/\1/p' "$work/w
 is "waiting: found the other again" "$([ -n "$id" ] && grep -c "^wireless: found $id" "$work/waiting/data/log.txt")" 2
 part 12; } > "$work/12.log" 2>&1 &
 { passed=0 failed=0
+# somebody repeats the copies' greetings as if they were its own, from before the second one starts: they find each other all the same
+if [ -z "${ALONE:-}" ]; then echo "no network namespaces here: a repeated greeting isn't tested"
+else
+    # (in a network apart from the other copies: the one who repeats needs the last port, and only these two should be heard)
+    unshare -rn bash -c 'ip link set lo up; "$0" $1 > "$2/taker" 2>&1 & taker=$!
+        start() {
+            mkdir -p "$2/$3"; printf "%s" "$4" > "$2/$3/script"
+            env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$2/$3" MELONDS_POGUE_DATA="$2/$3/data" MELONDS_POGUE_SCRIPT="$2/$3/script" \
+                timeout $((60 * $5)) "$1" launch "$6" --windowed --set player_name=Sam > "$2/$3/out" 2> "$2/$3/err"
+            echo $? > "$2/$3/status"
+        }
+        start "$3" "$2" taken-1 "600 report
+601 quit" $5 "$4" & first=$!
+        sleep 2
+        start "$3" "$2" taken-2 "240 report
+241 quit" $5 "$4"
+        wait $first; kill $taker; wait $taker' "$PWD/tests/taker.py" $((60 * slower)) "$work" "$program" "$game" "$slower"
+    for n in 1 2; do
+        got=$(cat "$work/taken-$n/status"); ended taken-$n $got; is "taken-$n: exit status" $got 0
+    done
+    grep -q "greetings heard, of 2 ports" "$work/taker" && ok || bad "nobody repeated a greeting: $(tail -n 1 "$work/taker")"
+    # (there and back is measured only with one who answers)
+    got=$(sed -n 's/^wireless: .*, \([0-9]*\) others, \([0-9.]*\) ms there.*/\1 \2/p' "$work/taken-2/data/log.txt")
+    [[ $got == "1 "* && $got != "1 0.00" ]] && ok || bad "taken-2 met: ${got:-nobody} (others, milliseconds)"
+    for n in 1 2; do is "taken-$n: found others" "$(grep -c "^wireless: found" "$work/taken-$n/data/log.txt")" 1; done
+    # the second has ended by then, and nobody is taken for it
+    grep -q "^wireless: .*, 0 others" "$work/taken-1/data/log.txt" && ok || bad "taken-1: somebody is there in place of one that ended"
+fi
+part 14; } > "$work/14.log" 2>&1 &
+{ passed=0 failed=0
 # On a Wayland desktop where libdecor draws the window's frame, that nobody sees: the window's first event is read by another thread
 # before libdecor looks for it, and the window opens all the same
 vulkan=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2> /dev/null | head -1) dir=$work/late
@@ -416,9 +448,27 @@ else
     [ -s "$dir/late" ] && ok || bad "late: nothing was late"
 fi
 part 13; } > "$work/13.log" 2>&1 &
+{ passed=0 failed=0
+# a game that was just ended starts again at once, though the disk isn't done with what it saved last
+if cc -shared -fPIC tests/slow.c -o "$work/slow.so"; then
+    export SLOW_UNTIL=$work/slow-now
+    LD_PRELOAD=$work/slow.so DATA=$work/slow play slow-1 "$game" 0 <<< "60 press a 4
+70 quit"
+    log2() { grep -q "$2" "$work/$1" && ok || bad "$1: no \"$2\""; }
+    log2 slow/log.txt "ended by force"
+    [ ! -e "$work/slow/saves/TSTE/game.sav" ] && ok || bad "slow-1: the disk wasn't slow"
+    (sleep 2; touch "$SLOW_UNTIL") &
+    LD_PRELOAD=$work/slow.so DATA=$work/slow play slow-2 "$game" 0 <<< "60 press a 4
+120 shot @1.png
+121 quit"
+    log2 slow/log.txt "^the game was still ending"
+    sees slow-2/1 0.5 0.25 "$(red 2)" 0 -
+    unset SLOW_UNTIL
+else bad "tests/slow.c doesn't compile"; fi
+part 15; } > "$work/15.log" 2>&1 &
 wait
 
-for i in {1..13}; do
+for i in {1..15}; do
     cat "$work/$i.log"
     read -r good wrong < "$work/$i.count" || { good=0 wrong=1; echo "FAILED: part $i didn't end"; }
     passed=$((passed + good)) failed=$((failed + wrong))

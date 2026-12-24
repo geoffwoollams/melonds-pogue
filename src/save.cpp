@@ -7,8 +7,11 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <future>
+#include <thread>
 
 namespace pogue::save {
 
@@ -16,6 +19,7 @@ namespace {
 
 constexpr int QUIET = 30;               // frames without a write: the game is done
 constexpr size_t MOST = 64u << 20;      // of any cartridge
+constexpr int LONGEST_END = 30'000;     // milliseconds: a slow disk has that long to take what an ending game writes
 constexpr const char* NAMES[] = {"game.sav", "sdcard.img", "sdcard.img.idx"};
 
 fs::path s_file;
@@ -67,7 +71,22 @@ bool Lock(const fs::path& folder)
   s_file = folder / NAMES[0];
   s_path = s_file.string(), s_draft = s_path + ".crash";
   s_lock = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  return s_lock >= 0 && flock(s_lock, LOCK_EX | LOCK_NB) == 0;
+  if (s_lock < 0) return false;
+  // Alone it is a game that runs; shared, one that ends
+  for (int waited = 0; flock(s_lock, LOCK_EX | LOCK_NB); waited += 20)
+  {
+    if (errno != EWOULDBLOCK || waited >= LONGEST_END || flock(s_lock, LOCK_SH | LOCK_NB)) return false;
+    flock(s_lock, LOCK_UN);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  return true;
+}
+
+void Ending()
+{
+  const int error = errno;
+  if (s_lock >= 0) flock(s_lock, LOCK_SH | LOCK_NB);
+  errno = error;
 }
 
 int LockFile() { return s_lock; }

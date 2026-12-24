@@ -77,6 +77,7 @@ Runner r;
 void Crashed(int number)
 {
   if (!watch::Ending()) graphics::TryAnother("its driver crashed");
+  save::Ending();
   save::WriteInCrash();
   static const char log[] = "error crashed: the game's program stopped by mistake\n";
   static const char json[] = "{\"error\": {\"code\": \"crashed\", \"message\": \"the emulator stopped by mistake\"}}\n";
@@ -769,9 +770,12 @@ int Play(const Launch& launch)
   const fs::path states_folder = data / "states" / id, save_folder = save::Folder(id);
   for (const fs::path& folder : {states_folder, save_folder}) fs::create_directories(folder, error);
   if (error || access(states_folder.c_str(), W_OK) || access(save_folder.c_str(), W_OK)) return Fail("data-folder", "can't write to " + data.string());
+  const uint64_t asked = SDL_GetTicks();
   if (!save::Lock(save_folder)) return Fail("already-running", "the game is running already");
+  const int waited = int(SDL_GetTicks() - asked);
   StartLog(graphics::AnotherTry());
   Log("melonds-pogue %s", MELONDS_POGUE_VERSION);
+  if (waited > 10) Log("the game was still ending: waited %d ms for it", waited);
   r.name = !launch.title.empty() ? launch.title : game->name;
 
   console::Start start;

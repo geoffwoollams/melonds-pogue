@@ -24,7 +24,7 @@ using net::Address;
 using Bytes = std::vector<uint8_t>;
 
 constexpr uint32_t MARK = 0x5753444D; // MDSW
-constexpr uint8_t VERSION = 1;
+constexpr uint8_t VERSION = 2;
 constexpr int64_t MS = 1000, SECOND = 1000 * MS; // times are in microseconds
 
 constexpr size_t MOST_PEERS = 15;
@@ -35,6 +35,7 @@ constexpr size_t INBOX = 512;
 constexpr int64_t GONE = 4 * SECOND;   // without a word from it
 constexpr int64_t KEEP_UP = 250 * MS;  // a word to each that is known
 constexpr int64_t HELLO = SECOND;      // and to all that may be there
+constexpr int MOST_ANSWERS = 200;      // to greetings, in a tenth of a second
 constexpr int64_t PATIENCE = 25 * MS;  // the core waits this long for the others, and longer where they are further away
 constexpr int64_t A_FRAME = 100 * MS;  // but in all no longer than this for each of its frames, so that the window goes on
 
@@ -69,6 +70,7 @@ struct Peer
   uint64_t id = 0;
   Address at{};
   int nearness = 0;
+  uint64_t word = 0; // what it wants to hear back
   uint32_t mine = Random<uint32_t>(), theirs = 0; // both ends' numbers for this connection; a new one starts anew
   bool joined = false;                            // it knows mine too
   bool on = false;
@@ -97,6 +99,8 @@ std::condition_variable s_news;
 std::map<uint64_t, Peer> s_peers;
 std::deque<In> s_inbox;
 uint64_t s_id;
+const uint64_t s_secret[] = {Random<uint64_t>(), Random<uint64_t>()}; // nobody else knows it
+int s_answers;
 bool s_on, s_strange;
 int64_t s_opened, s_sleeps_until;
 
@@ -123,10 +127,31 @@ net::Writer Head(Message kind)
   return out;
 }
 
-Bytes Hello(const Peer* to)
+// What only one who gets the messages for that address can know (SipHash-2-4 of the address and the id). A copy is believed there once
+// it says it back: so nobody else can take its place by repeating its greetings
+uint64_t Word(const Address& at, uint64_t id)
+{
+  uint64_t a = s_secret[0] ^ 0x736F6D6570736575, b = s_secret[1] ^ 0x646F72616E646F6D, c = s_secret[0] ^ 0x6C7967656E657261, d = s_secret[1] ^ 0x7465646279746573;
+  const auto turn = [](uint64_t x, int by) { return x << by | x >> (64 - by); };
+  const auto mix = [&](int times) {
+    while (times--)
+    {
+      a += b, b = turn(b, 13) ^ a, a = turn(a, 32), c += d, d = turn(d, 16) ^ c;
+      a += d, d = turn(d, 21) ^ a, c += b, b = turn(b, 17) ^ c, c = turn(c, 32);
+    }
+  };
+  for (const uint64_t each : {uint64_t(at.sin_addr.s_addr) << 16 | at.sin_port, id, uint64_t(16) << 56}) d ^= each, mix(2), a ^= each;
+  c ^= 0xFF;
+  mix(4);
+  const uint64_t word = a ^ b ^ c ^ d;
+  return word ? word : 1;
+}
+
+// To all, or to one at that address
+Bytes Hello(uint64_t to = 0, const Address& at = {}, uint64_t word = 0, uint64_t back = 0, uint32_t mine = 0, uint32_t theirs = 0)
 {
   net::Writer out = Head(to ? HELLO_ONE : HELLO_ALL);
-  if (to) out.Put(to->id).Put(to->mine).Put(to->theirs);
+  if (to) out.Put(to).Put(at.sin_addr.s_addr).Put(at.sin_port).Put(word).Put(back).Put(mine).Put(theirs);
   uint8_t names[NAMES_MESSAGE];
   const size_t size = names_say(names);
   out.Put(uint8_t(size));
@@ -225,7 +250,13 @@ void Take(Peer& peer, const Bytes& body)
   s_news.notify_all();
 }
 
-Peer* Meet(uint64_t id, const Address& from, int64_t now)
+bool Better(const Peer& peer, const Address& from, int64_t now)
+{
+  return net::Nearness(from) > peer.nearness || now - peer.heard > SECOND;
+}
+
+// One that is believed at that address. `theirs` and `mine` are the connection's numbers, as it says them
+Peer* Meet(uint64_t id, const Address& from, int64_t now, uint32_t theirs, uint32_t mine)
 {
   auto it = s_peers.find(id);
   if (it == s_peers.end())
@@ -237,12 +268,16 @@ Peer* Meet(uint64_t id, const Address& from, int64_t now)
     Log("wireless: found %016llx, %s", static_cast<unsigned long long>(id), WHERE[it->second.nearness]);
   }
   Peer& peer = it->second;
-  // It may be heard by several ways: the nearest is taken, and another when that is silent
+  // It may be heard by several ways: the nearest is taken, and another when that is silent. While they are connected, only one who
+  // knows the connection's numbers can be the same copy. Of two ways that are as near, the one of the copy with the lower id
+  // counts, so that both have the same
   if (!net::Same(peer.at, from))
   {
+    const bool knows = theirs == peer.theirs && mine == peer.mine;
+    if (peer.joined && !knows && now - peer.heard <= SECOND) return nullptr;
     const int nearness = net::Nearness(from);
-    if (nearness > peer.nearness || now - peer.heard > SECOND) peer.at = from, peer.nearness = nearness, peer.trip = peer.varies = 0;
-    else return &peer;
+    if (!Better(peer, from, now) && (nearness < peer.nearness || id > s_id)) return nullptr;
+    peer.at = from, peer.nearness = nearness, peer.trip = peer.varies = 0;
   }
   peer.heard = now;
   return &peer;
@@ -251,7 +286,13 @@ Peer* Meet(uint64_t id, const Address& from, int64_t now)
 void Greet(Peer& peer, int64_t now)
 {
   peer.greeted = now;
-  net::Send(peer.at, Hello(&peer));
+  net::Send(peer.at, Hello(peer.id, peer.at, Word(peer.at, peer.id), peer.word, peer.mine, peer.theirs));
+}
+
+// To one that isn't believed yet at that address: what it is to say back
+void Ask(uint64_t id, const Address& at, uint64_t back)
+{
+  if (++s_answers <= MOST_ANSWERS) net::Send(at, Hello(id, at, Word(at, id), back));
 }
 
 void Hear(const Bytes& message, const Address& from, int64_t now)
@@ -269,20 +310,33 @@ void Hear(const Bytes& message, const Address& from, int64_t now)
   }
   if (kind == HELLO_ALL || kind == HELLO_ONE)
   {
-    uint32_t theirs = 0, mine = 0;
-    if (kind == HELLO_ONE && in.Get<uint64_t>() != s_id) return;
-    if (kind == HELLO_ONE) theirs = in.Get<uint32_t>(), mine = in.Get<uint32_t>();
-    const size_t names = in.Get<uint8_t>();
-    if (!in.Good() || in.Left() != names || names > NAMES_MESSAGE) return;
-    names_hear(id, in.Rest(), names);
-    Peer* peer = Meet(id, from, now);
-    if (!peer) return;
     if (kind == HELLO_ALL)
     {
-      if (!peer->joined && now - peer->greeted > 50 * MS) Greet(*peer, now);
+      // Anyone can say this. One that is known by this way or a better one is greeted anyway
+      const auto known = s_peers.find(id);
+      if (known == s_peers.end() ? s_peers.size() < MOST_PEERS : !net::Same(known->second.at, from) && Better(known->second, from, now)) Ask(id, from, 0);
       return;
     }
-    if (!theirs) return;
+    if (in.Get<uint64_t>() != s_id) return;
+    // Where it was sent to: here, or somebody passes on what was said to them. (Further away a router may have changed the address)
+    Address to{};
+    to.sin_addr.s_addr = in.Get<uint32_t>(), to.sin_port = in.Get<uint16_t>();
+    if (net::Nearness(from) && (net::Nearness(to) != 2 || ntohs(to.sin_port) != net::Port())) return;
+    const auto word = in.Get<uint64_t>(), back = in.Get<uint64_t>();
+    const auto theirs = in.Get<uint32_t>(), mine = in.Get<uint32_t>();
+    const size_t names = in.Get<uint8_t>();
+    if (!in.Good() || in.Left() != names || names > NAMES_MESSAGE || !word) return;
+    if (back != Word(from, id)) return Ask(id, from, word);
+    Peer* peer = Meet(id, from, now, theirs, mine);
+    if (!peer) return;
+    peer->word = word;
+    names_hear(id, in.Rest(), names);
+    if (!theirs)
+    {
+      // It doesn't believe this one yet
+      if (!peer->joined) Greet(*peer, now);
+      return;
+    }
     if (peer->theirs != theirs)
     {
       // Its first word, or it had forgotten this one
@@ -386,9 +440,10 @@ void Run()
       if (now - asked >= 95 * MS)
       {
         asked = now;
+        s_answers = 0;
         const bool near = now - s_opened < SECOND || now - near_asked >= (s_peers.empty() ? HELLO / 2 : HELLO);
         if (near) near_asked = now;
-        net::SendToAll(Hello(nullptr), near, !s_peers.empty());
+        net::SendToAll(Hello(), near, !s_peers.empty());
       }
       s_sleeps_until = next;
       wait = std::max<int64_t>(next - now, 0);
@@ -453,9 +508,9 @@ void Close()
 
 std::string PlayerName()
 {
-  // Others answer at once where there are any, and by now the window took longer than that to open
+  // Others answer at once where there are any, there and back twice, and by now the window took about that long to open
   if (net::IsOpen())
-    if (const int64_t left = s_opened + 150 * MS - Now(); left > 0) std::this_thread::sleep_for(std::chrono::microseconds(left));
+    if (const int64_t left = s_opened + 250 * MS - Now(); left > 0) std::this_thread::sleep_for(std::chrono::microseconds(left));
   char name[NAMES_LONGEST + 1];
   names_player(1, name);
   names_told();
