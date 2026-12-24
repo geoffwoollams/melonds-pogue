@@ -395,9 +395,30 @@ log stopped "^carried on after [6-9] seconds"
 id=$(sed -n 's/^wireless: \(.*\) is gone: nothing was heard of it/\1/p' "$work/waiting/data/log.txt" | head -1)
 is "waiting: found the other again" "$([ -n "$id" ] && grep -c "^wireless: found $id" "$work/waiting/data/log.txt")" 2
 part 12; } > "$work/12.log" 2>&1 &
+{ passed=0 failed=0
+# On a Wayland desktop where libdecor draws the window's frame, that nobody sees: the window's first event is read by another thread
+# before libdecor looks for it, and the window opens all the same
+vulkan=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2> /dev/null | head -1) dir=$work/late
+if ! command -v gamescope > /dev/null || [ -z "$vulkan" ]; then echo "no gamescope with software Vulkan here: a late libdecor isn't tested"
+elif ! cc -shared -fPIC tests/late.c -o "$work/late.so" -ldl; then bad "tests/late.c doesn't compile"
+else
+    mkdir -p "$dir"; mkdir -m 700 "$dir/run"; echo "60 quit" > "$dir/script"
+    # gamescope ends with a status of its own, and wants a folder of its own for X11's sockets
+    printf '#!/bin/bash\n"$@" > "%s/out" 2> "%s/err"\necho $? > "%s/status"\n' "$dir" "$dir" "$dir" > "$dir/start"; chmod +x "$dir/start"
+    env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$dir/run" HOME="$dir" VK_DRIVER_FILES="$vulkan" timeout -k 5 $((40 * slower)) \
+        unshare -rm bash -c 'mkdir -p /tmp/.X11-unix; mount -t tmpfs -o mode=1777 none /tmp/.X11-unix; exec "$@"' x \
+        gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 --expose-wayland -- "$dir/start" \
+        env -u DISPLAY SDL_VIDEO_DRIVER=wayland SDL_AUDIO_DRIVER=dummy MELONDS_POGUE_DATA="$dir/data" MELONDS_POGUE_SCRIPT="$dir/script" \
+        LATE_FILE="$dir/late" timeout -k 5 $((20 * slower)) env LD_PRELOAD="$work/late.so" "$program" launch "$game" --windowed > "$dir/gamescope.log" 2>&1
+    got=$(cat "$dir/status" 2> /dev/null || echo 1)
+    ended late $got; is "late: exit status" $got 0
+    log late "^graphics: .*, wayland$"; log late "^ended"
+    [ -s "$dir/late" ] && ok || bad "late: nothing was late"
+fi
+part 13; } > "$work/13.log" 2>&1 &
 wait
 
-for i in {1..12}; do
+for i in {1..13}; do
     cat "$work/$i.log"
     read -r good wrong < "$work/$i.count" || { good=0 wrong=1; echo "FAILED: part $i didn't end"; }
     passed=$((passed + good)) failed=$((failed + wrong))

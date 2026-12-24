@@ -13,9 +13,25 @@
 #include <cstdlib>
 #include <cstring>
 
+// SDL's own pointer to the function in libdecor, which draws the window's frame where the desktop doesn't. Null without libdecor
+extern "C" int (*WAYLAND_libdecor_dispatch)(struct libdecor*, int timeout);
+
 namespace pogue::video {
 
 namespace {
+
+int (*s_libdecor_dispatch)(struct libdecor*, int);
+
+// SDL waits here for a window's first event without a time limit. When SDL's thread for the pointer has read that event already,
+// libdecor handles it and then waits for another, which doesn't come. SDL looks again each time this returns
+int DispatchLibdecor(struct libdecor* context, int timeout) { return s_libdecor_dispatch(context, timeout < 0 ? 50 : timeout); }
+
+void LimitLibdecor()
+{
+  if (!WAYLAND_libdecor_dispatch || WAYLAND_libdecor_dispatch == DispatchLibdecor) return;
+  s_libdecor_dispatch = WAYLAND_libdecor_dispatch;
+  WAYLAND_libdecor_dispatch = DispatchLibdecor;
+}
 
 SDL_Window* s_window;
 SDL_GLContext s_context;
@@ -353,6 +369,7 @@ bool SavePixels(int x, int y, int width, int height, const fs::path& path)
 
 bool Open(const std::string& title, bool windowed, double aspect, SDL_WindowFlags flags)
 {
+  LimitLibdecor();
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
