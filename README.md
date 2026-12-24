@@ -44,7 +44,7 @@ One term is added under section 7(b) of the GPL 3: the attribution **"Based on m
 https://github.com/geoffwoollams/melonds-pogue"** must be kept in every copy, modified version and work based on it. [NOTICE](NOTICE)
 says where. It is for melonds-pogue's own work, not melonDS's.
 
-The source it is made from is in `upstream/`, as its authors have it, each under its own licence; only the compilers' own libraries aren't there. Our changes to it are in `patches/`.
+The source it is made from is in `upstream/`, as its authors have it but without parts that aren't needed, each under its own licence; only the compilers' own libraries aren't there. Our changes to it are in `patches/`.
 
 There is no BIOS, firmware or game of Nintendo's in this repository or its releases. Nintendo DS is a trademark of Nintendo, which has no part in
 this project.
