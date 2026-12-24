@@ -1,0 +1,193 @@
+diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
+--- a/src/NDSCart.cpp
++++ b/src/NDSCart.cpp
+@@ -440,7 +440,7 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
+         if (homebrew)
+             romparams.SaveMemType = 0; // no saveRAM for homebrew
+         else
+-            romparams.SaveMemType = 2; // assume EEPROM 64k (TODO FIXME)
++            romparams.SaveMemType = SaveMemTypeUnknown; // found by how the game uses it
+     }
+ 
+     if (romparams.ROMSize != romlen)
+diff --git a/src/NDSCart/CartRetail.cpp b/src/NDSCart/CartRetail.cpp
+--- a/src/NDSCart/CartRetail.cpp
++++ b/src/NDSCart/CartRetail.cpp
+@@ -42,14 +42,34 @@ CartRetail::CartRetail(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool ba
+ {
+     LenientAddressing = false;
+ 
+-    u32 savememtype = ROMParams.SaveMemType <= 10 ? ROMParams.SaveMemType : 0;
++    u32 savememtype = ROMParams.SaveMemType;
++    if (savememtype == SaveMemTypeUnknown)
++    {
++        SRAMGuessed = true;
++
++        // what is there from before tells
++        if (!sram || sramlen < 512)
++        {
++            SRAMType = SRAMType_Unknown;
++            return;
++        }
++        savememtype = (sramlen == 512) ? 1 : (sramlen <= 65536) ? 3 : (sramlen <= 128*1024) ? 4 : (sramlen <= 1024*1024) ? 7 : 11;
++    }
++
++    SRAMSetKind(savememtype, std::move(sram), sramlen);
++}
++
++void CartRetail::SRAMSetKind(u32 savememtype, std::unique_ptr<u8[]>&& sram, u32 sramlen)
++{
++    if (savememtype > 11) savememtype = 0;
+     constexpr int sramlengths[] =
+     {
+         0,
+         512,
+         8192, 65536, 128*1024,
+         256*1024, 512*1024, 1024*1024,
+-        8192*1024, 16384*1024, 65536*1024
++        8192*1024, 16384*1024, 65536*1024,
++        8192*1024 // FLASH, of a game that isn't in the list
+     };
+     SRAMLength = sramlengths[savememtype];
+ 
+@@ -83,7 +103,8 @@ CartRetail::CartRetail(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool ba
+     case 4: SRAMType = 2; break; // EEPROM, regular
+     case 5:
+     case 6:
+-    case 7: SRAMType = 3; break; // FLASH
++    case 7:
++    case 11: SRAMType = 3; break; // FLASH
+     case 8:
+     case 9:
+     case 10: SRAMType = 4; break; // NAND
+@@ -91,6 +112,61 @@ CartRetail::CartRetail(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool ba
+     }
+ }
+ 
++// Called at the end of each command, while the kind of memory isn't known. A command is one byte, then the address, then
++// data. Games read and write whole words or pages, so what is left of the length when divided by four is the address
++void CartRetail::SRAMGuess()
++{
++    if (SRAMPos < 2) return;
++
++    // only FLASH is erased by pages or sectors
++    if ((SRAMCmd == 0xDB || SRAMCmd == 0xD8) && SRAMPos == 4)
++    {
++        u32 erased = (SRAMHeard[0] << 16) | (SRAMHeard[1] << 8) | SRAMHeard[2];
++        Log(LogLevel::Info, "save memory: found to be FLASH, by command %02X\n", SRAMCmd);
++        SRAMSetKind((erased < 1024*1024) ? 7 : 11, nullptr, 0);
++        SRAMStatus &= ~(1<<1);
++        return;
++    }
++
++    bool write = (SRAMCmd == 0x02) || (SRAMCmd == 0x0A);
++    bool read = (SRAMCmd == 0x03) || (SRAMCmd == 0x0B);
++    if (!write && !read) return;
++
++    u32 len = SRAMPos - 1;
++    u32 addrlen = len & 0x3;
++    if (addrlen == 0 || len <= addrlen) return;
++
++    u32 addr = 0;
++    for (u32 i = 0; i < addrlen; i++)
++        addr = (addr << 8) | SRAMHeard[i];
++
++    u32 type;
++    if (addrlen == 1)
++        type = 1;
++    else if (addrlen == 2)
++        type = 3; // the largest of its kind: the smaller ones are the start of it
++    else if (SRAMCmd == 0x02 && addr < 128*1024)
++        type = 4;
++    else if (SRAMCmd == 0x0A || SRAMCmd == 0x02)
++        type = (addr < 1024*1024) ? 7 : 11;
++    else
++        return; // three bytes can be either, until something is written
++
++    Log(LogLevel::Info, "save memory: found to be of kind %d, by command %02X of %d bytes\n", type, SRAMCmd, len);
++    SRAMSetKind(type, nullptr, 0);
++
++    // what was just written isn't lost
++    if (write && (SRAMStatus & (1<<1)) && len <= SRAMHeardMax)
++    {
++        u32 start = addr + ((type == 1 && SRAMCmd == 0x0A) ? 0x100 : 0);
++        for (u32 i = addrlen; i < len; i++)
++            SRAM[(start + i - addrlen) & (SRAMLength-1)] = SRAMHeard[i];
++
++        SRAMSaveAddr = start;
++        SRAMSaveLen = len - addrlen;
++    }
++}
++
+ CartRetail::~CartRetail() = default;
+ // std::unique_ptr cleans up the SRAM and ROM
+ 
+@@ -159,11 +235,13 @@ void CartRetail::SPISelect()
+ 
+ void CartRetail::SPIRelease()
+ {
++    if (SRAMType == SRAMType_Unknown) SRAMGuess();
++
+     if ((SRAMStatus & (1<<1)) && (SRAMSaveLen > 0))
+     {
+         Platform::WriteNDSSave(SRAM.get(), SRAMLength,
+                                SRAMSaveAddr & (SRAMLength-1),
+-                               SRAMSaveLen & (SRAMLength-1),
++                               std::min(SRAMSaveLen, SRAMLength),
+                                UserData);
+ 
+         SRAMStatus &= ~(1<<1);
+@@ -176,6 +254,10 @@ u8 CartRetail::SPITransmitReceive(u8 val)
+ {
+     if (SRAMType == 0) return 0;
+ 
++    // a second kind of FLASH, eight times as large
++    if (SRAMGuessed && SRAMType == 3 && SRAMLength == 1024*1024 && SRAMPos == 4 && SRAMCmd != 0x9F && SRAMAddr >= SRAMLength)
++        SRAMSetKind(11, std::move(SRAM), SRAMLength);
++
+     u8 ret = 0xFF;
+ 
+     if (SRAMPos == 0)
+@@ -203,6 +285,10 @@ u8 CartRetail::SPITransmitReceive(u8 val)
+             case 1: ret = SRAMWrite_EEPROMTiny(val); break;
+             case 2: ret = SRAMWrite_EEPROM(val); break;
+             case 3: ret = SRAMWrite_FLASH(val); break;
++            case SRAMType_Unknown:
++                if (SRAMPos <= SRAMHeardMax) SRAMHeard[SRAMPos - 1] = val;
++                if (SRAMCmd == 0x05) ret = SRAMStatus;
++                break;
+             default: break;
+         }
+     }
+diff --git a/src/NDSCart/CartRetail.h b/src/NDSCart/CartRetail.h
+--- a/src/NDSCart/CartRetail.h
++++ b/src/NDSCart/CartRetail.h
+@@ -70,6 +70,15 @@ protected:
+     u8 SRAMWrite_EEPROM(u8 val);
+     u8 SRAMWrite_FLASH(u8 val);
+ 
++    // for a game that isn't in the list: which kind of memory it is made for, from the commands it sends
++    void SRAMSetKind(u32 savememtype, std::unique_ptr<u8[]>&& sram, u32 sramlen);
++    void SRAMGuess();
++
++    static constexpr u32 SRAMType_Unknown = 5;
++    static constexpr u32 SRAMHeardMax = 4 + 256;
++    u8 SRAMHeard[SRAMHeardMax] {};
++    bool SRAMGuessed = false;
++
+     std::unique_ptr<u8[]> SRAM = nullptr;
+     u32 SRAMLength = 0;
+     u32 SRAMType = 0;
+diff --git a/src/ROMList.h b/src/ROMList.h
+--- a/src/ROMList.h
++++ b/src/ROMList.h
+@@ -25,6 +25,9 @@
+ 
+ namespace melonDS
+ {
++// not in the list: found by how the game uses it
++constexpr u32 SaveMemTypeUnknown = 12;
++
+ struct ROMListEntry
+ {
+ 	u32 GameCode;

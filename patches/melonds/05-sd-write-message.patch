@@ -1,0 +1,15 @@
+diff --git a/src/NDSCart/CartHomebrew.cpp b/src/NDSCart/CartHomebrew.cpp
+--- a/src/NDSCart/CartHomebrew.cpp
++++ b/src/NDSCart/CartHomebrew.cpp
+@@ -168,8 +168,9 @@ void CartHomebrew::ROMCommandFinish()
+     switch (ROMCmd[0])
+     {
+     case 0xC1:
+-        if (SectorPos < 512)
+-            printf("incomplete SD write command?? len=%d\n", SectorPos);
++        // (after a whole sector it is zero again)
++        if (SectorPos != 0)
++            Log(LogLevel::Warn, "incomplete SD write command, len=%d\n", SectorPos);
+         //if (SD && !SD->IsReadOnly()) SD->WriteSectors(SectorAddr, 1, SectorBuffer);
+         return;
+ 

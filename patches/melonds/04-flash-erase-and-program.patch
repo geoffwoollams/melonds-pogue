@@ -1,0 +1,41 @@
+diff --git a/src/NDSCart/CartRetail.cpp b/src/NDSCart/CartRetail.cpp
+--- a/src/NDSCart/CartRetail.cpp
++++ b/src/NDSCart/CartRetail.cpp
+@@ -410,8 +410,6 @@ u8 CartRetail::SRAMWrite_EEPROM(u8 val)
+ 
+ u8 CartRetail::SRAMWrite_FLASH(u8 val)
+ {
+-    // FLASH TODO: write support is done wrong!
+-
+     switch (SRAMCmd)
+     {
+     case 0x05: // read status register
+@@ -429,8 +427,8 @@ u8 CartRetail::SRAMWrite_FLASH(u8 val)
+         {
+             if (SRAMStatus & (1<<1))
+             {
+-                // CHECKME: should it be &=~val ??
+-                SRAM[SRAMAddr & (SRAMLength-1)] = 0;
++                // (a program command can only clear bits; erased memory is all ones)
++                SRAM[SRAMAddr & (SRAMLength-1)] &= val;
+                 SRAMSaveLen++;
+             }
+             SRAMAddr++;
+@@ -506,7 +504,7 @@ u8 CartRetail::SRAMWrite_FLASH(u8 val)
+         {
+             for (u32 i = 0; i < 0x10000; i++)
+             {
+-                SRAM[SRAMAddr & (SRAMLength-1)] = 0;
++                SRAM[SRAMAddr & (SRAMLength-1)] = 0xFF;
+                 SRAMAddr++;
+             }
+             SRAMSaveLen = 0x10000;
+@@ -525,7 +523,7 @@ u8 CartRetail::SRAMWrite_FLASH(u8 val)
+         {
+             for (u32 i = 0; i < 0x100; i++)
+             {
+-                SRAM[SRAMAddr & (SRAMLength-1)] = 0;
++                SRAM[SRAMAddr & (SRAMLength-1)] = 0xFF;
+                 SRAMAddr++;
+             }
+             SRAMSaveLen = 0x100;

@@ -1,0 +1,86 @@
+# Whose source is in upstream/, which is built from as it is, with patches/ over a copy of melonds's: a name, where from, and the
+# commit. Under each is what was left out of it, in .gitignore's way of writing: what isn't built. .git* is left out of all of
+# them, as those files would steer this repository's git.
+# scripts/update-source.sh writes the folder from this file, and the commits here.
+melonds https://github.com/melonDS-emu/melonDS.git 068ef39083b4983819ee4ee25c748ff4be59f049
+    /*
+    !/LICENSE
+    !/README.md
+    !/cmake/
+    /cmake/*
+    !/cmake/MakeEmbed.cmake
+    # the free BIOS's source (built, it is in src/FreeBIOS_Data.h), and that of the driver for homebrew's files
+    !/freebios/
+    !/melonDLDI/
+    !/src/
+    # the interface, wireless and the internet: src/ has its own
+    /src/net/
+    /src/frontend/*
+    !/src/frontend/glad/
+    /src/frontend/glad/glad_*
+    /src/frontend/glad/eglplatform.h
+    # the DSi: only what a DS has is built (src/dsi/)
+    /src/DSi*
+    /src/DSP_HLE/
+    /src/teakra/
+    /src/sha1/
+    /src/tiny-AES-c/
+    # not built: debugging, lists of cheats, building by itself
+    /src/debug/*.cpp
+    /src/debug/gdb_test/
+    /src/ARDatabaseDAT.*
+    /src/ARCodeFile.cpp
+    /src/CMakeLists.txt
+miniz https://github.com/richgel999/miniz.git d10b03cc73475af673df40f06e5cefd1d5f940d9
+    /*
+    !/LICENSE
+    !/readme.md
+    !/miniz*.c
+    !/miniz*.h
+# 7-Zip's reader of .7z in C, which its authors put in the public domain
+7zip https://github.com/ip7z/7zip.git d3296e39e1f1f92c7b41c0c3848e65640428d42d
+    /*
+    !/C/
+    /C/*
+    !/C/7z*.[ch]
+    !/C/Lzma*Dec.[ch]
+    !/C/Bra*.[ch]
+    !/C/Bcj2.[ch]
+    !/C/Delta.[ch]
+    !/C/Ppmd.h
+    !/C/Ppmd7.[ch]
+    !/C/Ppmd7Dec.c
+    !/C/CpuArch.[ch]
+    !/C/Compiler.h
+    !/C/Precomp.h
+    !/C/RotateDefs.h
+    !/DOC/
+    /DOC/*
+    !/DOC/lzma.txt
+    !/DOC/lzma-sdk.txt
+    !/DOC/License.txt
+    !/DOC/readme.txt
+SDL3 https://github.com/libsdl-org/SDL.git 147a8ee32dbf9ac02f3794964490687b6bbda1bc
+    /*.md
+    !/README.md
+    !/CREDITS.md
+    /VisualC/
+    /VisualC-GDK/
+    /Xcode/
+    /android-project/
+    /docs/
+    /examples/
+    /test/
+    /src/hidapi/documentation/
+    /src/hidapi/testgui/
+pogue-overlay https://github.com/geoffwoollams/pogue-overlay.git 2240568775fd846048b4ee873a9d3128fc6dd491
+    # not built
+    /demo/
+    /docker/
+    /docs/
+    /scripts/
+    /tests/
+# The crates pogue-overlay's core/Cargo.lock names, as cargo vendor writes them. Each has its licence with it
+crates https://crates.io pogue-overlay/core/Cargo.lock
+    # not built: what its tests read
+    /zlib-rs-*/src/deflate/test-data/
