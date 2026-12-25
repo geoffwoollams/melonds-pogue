@@ -1,12 +1,12 @@
 #!/bin/bash
-# Lay a copy of upstream/melonds into build/, with patches/ over them. Changes made there are lost.
+# Lay copies of upstream/melonds and upstream/SDL3 into build/, with patches/ over them. Changes made there are lost.
 # scripts/build.sh does this if there is no copy yet, or patches/ or upstream.txt changed since.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 new=$(mktemp -d "$PWD/build/prepare.XXXXXX")
 trap 'rm -rf "${new:?}"' EXIT
-for name in melonds; do
+for name in melonds SDL3; do
     cp -r "upstream/$name" "$new/"
     for p in patches/"$name"/*.patch; do
         echo "== $p"
