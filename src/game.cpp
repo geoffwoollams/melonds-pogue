@@ -873,10 +873,10 @@ int Play(const Launch& launch)
   Log(watch::Ending() ? "told to end" : "ended");
   watch::End();
   const bool saved = save::Flush();
-  KeepVolume();
   wireless::Close();
   console::Unload();
   if (!saved) return Fail("save-not-written", "the save can't be written to " + save_folder.string()), End(1);
+  KeepVolume();
   return End(0);
 }
 
