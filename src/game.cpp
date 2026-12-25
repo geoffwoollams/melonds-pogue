@@ -387,10 +387,10 @@ void Draw()
   SDL_GetWindowSizeInPixels(video::Window(), &width, &height);
   const video::Pointer pointer = Pointer();
   if (TwoWindows()) video::DrawOther(OtherPlaces(), pointer);
-  video::Draw(Places(), pointer);
-  if (On("show_fps")) video::DrawNumber(PictureArea(), int(std::lround(r.fps)));
-  // (and not into the framebuffer that the core left bound)
-  video::DrawOver([&] { pogue_overlay_gl_draw(r.gl, r.overlay, width, height); });
+  video::Draw(Places(), pointer, [&] {
+    if (On("show_fps")) video::DrawNumber(PictureArea(), int(std::lround(r.fps)));
+    pogue_overlay_gl_draw(r.gl, r.overlay, width, height);
+  });
 }
 
 // The display's own rhythm is the smoothest, where it is the console's too

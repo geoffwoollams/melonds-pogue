@@ -26,6 +26,7 @@ using namespace melonDS;
 
 std::unique_ptr<NDS> s_console;
 bool s_hardware;
+int s_scale = 1;
 
 Firmware::Language Language(const std::string& code)
 {
@@ -116,6 +117,7 @@ bool Load(Start start)
 
 void SetScale(int scale)
 {
+  s_scale = scale;
   RendererSettings settings{};
   settings.ScaleFactor = scale;
   settings.Threaded = true;
@@ -159,7 +161,7 @@ Picture GetPicture()
   void *upper = nullptr, *lower = nullptr;
   if (!s_console) return picture;
   if (s_console->GPU.GetFramebuffers(&upper, &lower)) picture.upper = static_cast<uint32_t*>(upper), picture.lower = static_cast<uint32_t*>(lower);
-  else picture.texture = *static_cast<GLuint*>(upper);
+  else picture.texture = *static_cast<GLuint*>(upper), picture.width = WIDTH * s_scale, picture.height = HEIGHT * s_scale;
   return picture;
 }
 

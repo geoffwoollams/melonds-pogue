@@ -190,15 +190,13 @@ bool BindPicture(int* width, int* height)
 {
   const console::Picture picture = console::GetPicture();
   glActiveTexture(GL_TEXTURE0);
+  *width = picture.width, *height = picture.height;
   if (picture.texture)
   {
     glBindTexture(GL_TEXTURE_2D_ARRAY, picture.texture);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, width);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT, height);
-    return *width && *height;
+    return true;
   }
   if (!picture.upper || !picture.lower) return false;
-  *width = console::WIDTH, *height = console::HEIGHT;
   if (!s_picture)
   {
     glGenTextures(1, &s_picture);
@@ -466,13 +464,14 @@ void CloseOther()
 
 SDL_Window* Other() { return s_other; }
 
-void Draw(const screens::Places& places, const Pointer& pointer)
+void Draw(const screens::Places& places, const Pointer& pointer, const std::function<void()>& over)
 {
   int height;
   SDL_GetWindowSizeInPixels(s_window, nullptr, &height);
   const Mine mine;
   glClear(GL_COLOR_BUFFER_BIT);
   DrawScreens(places, pointer, 0, 0, height);
+  over();
 }
 
 void DrawOther(const screens::Places& places, const Pointer& pointer)
@@ -489,17 +488,10 @@ void DrawOther(const screens::Places& places, const Pointer& pointer)
   SDL_GL_MakeCurrent(s_window, s_context);
 }
 
-void DrawOver(const std::function<void()>& draw)
-{
-  const Mine mine;
-  draw();
-}
-
 void DrawNumber(const Rect& where, int number)
 {
   // Three by five dots each, a bit for each dot from the top left
   static const uint16_t digits[] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
-  const Mine mine;
   int window_height;
   SDL_GetWindowSizeInPixels(s_window, nullptr, &window_height);
   const std::string text = std::to_string(std::clamp(number, 0, 999));

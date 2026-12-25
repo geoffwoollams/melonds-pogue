@@ -49,6 +49,7 @@ void SetScale(int scale); // of the graphics card's picture
 struct Picture
 {
   unsigned texture = 0;
+  int width = WIDTH, height = HEIGHT; // of a screen in it
   const uint32_t *upper = nullptr, *lower = nullptr;
 };
 Picture GetPicture();
