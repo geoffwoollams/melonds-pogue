@@ -25,7 +25,7 @@ namespace {
 constexpr long PATIENCE = 2000;   // milliseconds from the wish to end until it is done by force
 constexpr long FOR_SAVE = 700;   // and at most this much longer for the save
 constexpr uint64_t STUCK = 1000;  // a frame that takes longer
-constexpr long LOOK_EVERY = 100;
+constexpr long LOOK_EVERY = 250;
 
 sem_t s_wanted;
 std::atomic<bool> s_ending;
