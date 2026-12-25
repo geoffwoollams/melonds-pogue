@@ -64,6 +64,7 @@ struct Runner
   bool lid_shown = false;
   uint64_t mouse_at = 0;
   bool mouse_hidden = false;
+  int volume = -1; // chosen in the menu, and not in its file yet
 
   // How the game keeps to the console's own speed
   uint64_t due = 0;
@@ -118,8 +119,15 @@ int StoredVolume()
 void SetVolume(int percent)
 {
   audio::SetVolume(percent);
-  if (Get("volume") != "last") return;
-  const std::string text = std::to_string(percent);
+  if (Get("volume") == "last") r.volume = percent;
+}
+
+// Once the player is done with it: a file's way to the disk can take longer than a step of the slider
+void KeepVolume()
+{
+  if (r.volume < 0) return;
+  const std::string text = std::to_string(r.volume);
+  r.volume = -1;
   WriteFile(DataFolder() / "volume", text.data(), text.size());
 }
 
@@ -650,6 +658,7 @@ void Loop()
     pogue_overlay_sdl3_update(r.helper);
     DoActions();
     if (!r.running) break;
+    if (!pogue_overlay_has_input(r.overlay)) KeepVolume();
     const bool linked = wireless::Linked();
     if (const bool pause = r.wants_pause && !linked; pause != r.paused)
     {
@@ -864,6 +873,7 @@ int Play(const Launch& launch)
   Log(watch::Ending() ? "told to end" : "ended");
   watch::End();
   const bool saved = save::Flush();
+  KeepVolume();
   wireless::Close();
   console::Unload();
   if (!saved) return Fail("save-not-written", "the save can't be written to " + save_folder.string()), End(1);

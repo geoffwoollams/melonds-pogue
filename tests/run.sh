@@ -213,6 +213,24 @@ play menu "$game" 0 --title "A Game" <<'S'
 160 quit
 S
 sees menu/pen 0.5 0.75 - 255 0
+# the volume is kept, whether the game is ended in the menu or the menu is closed first
+volume() { cat "$work/volume-1/data/volume" 2> /dev/null || echo 100; }
+play volume-1 "$game" 0 <<< "20 menu
+40 press up 2
+50 press up 2
+60 press up 2
+80 press left 2
+90 press left 2
+110 quit"
+lower=$(volume); [ "$lower" -lt 100 ] && ok || bad "the volume, ended in the menu: $lower"
+DATA=$work/volume-1/data play volume-2 "$game" 0 <<< "20 menu
+40 press up 2
+50 press up 2
+60 press up 2
+80 press right 2
+95 press b 2
+130 quit"
+[ "$(volume)" -gt "$lower" ] && ok || bad "the volume, with the menu closed: $(volume), not more than $lower"
 part 3; } > "$work/3.log" 2>&1 &
 
 { passed=0 failed=0
