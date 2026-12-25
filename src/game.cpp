@@ -21,10 +21,12 @@
 
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/prctl.h>
 #include <sys/random.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <csignal>
 #include <cstdlib>
@@ -406,6 +408,17 @@ void ChooseVsync()
   Log("pace: %.3f frames a second, the display %.3f, %s", console::Rate(), display, r.vsync ? "with the display" : "by the clock");
 }
 
+// One sleep, not one for each millisecond as SDL_DelayPrecise has, nor its loop at the end that keeps the processor busy
+void WaitFor(uint64_t nanoseconds)
+{
+  [[maybe_unused]] static const int prepared = prctl(PR_SET_TIMERSLACK, 1UL); // else the kernel may be 0.05 ms late to save power
+  timespec until;
+  clock_gettime(CLOCK_MONOTONIC, &until);
+  nanoseconds += uint64_t(until.tv_nsec);
+  until.tv_sec += time_t(nanoseconds / SECOND), until.tv_nsec = long(nanoseconds % SECOND);
+  while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, nullptr) == EINTR) {}
+}
+
 void Pace()
 {
   const uint64_t period = uint64_t(double(SECOND) / console::Rate()), now = SDL_GetTicksNS();
@@ -419,7 +432,7 @@ void Pace()
   // Held up for long: go on from here rather than hurry after it
   if (now > r.due + 4 * period) r.due = now;
   if (r.vsync) return;
-  if (now < r.due) SDL_DelayPrecise(r.due - now);
+  if (now < r.due) WaitFor(r.due - now);
 }
 
 void MeasurePace()
