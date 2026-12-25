@@ -35,8 +35,8 @@ Found ReadZip(const fs::path& path, const std::function<bool(const std::string&)
   else
   {
     found.name = chosen.m_filename;
-    found.data.resize(size_t(chosen.m_uncomp_size));
-    if (!mz_zip_reader_extract_to_mem(&zip, chosen.m_file_index, found.data.data(), found.data.size(), 0)) found.data.clear(), found.problem = "damaged";
+    found.data = {std::unique_ptr<uint8_t[]>(new uint8_t[size_t(chosen.m_uncomp_size)]), size_t(chosen.m_uncomp_size)};
+    if (!mz_zip_reader_extract_to_mem(&zip, chosen.m_file_index, found.data.data.get(), found.data.size, 0)) found.data = {}, found.problem = "damaged";
   }
   mz_zip_reader_end(&zip);
   return found;
@@ -108,7 +108,12 @@ Found Read7z(const fs::path& path, const std::function<bool(const std::string&)>
       Byte* out = nullptr;
       size_t out_size = 0, offset = 0, size = 0;
       const SRes result = SzArEx_Extract(&archive, &look.vt, chosen, &block, &out, &out_size, &offset, &size, &memory, &memory);
-      if (result == SZ_OK) found.name = Name(archive, chosen), found.data.assign(out + offset, out + offset + size);
+      if (result == SZ_OK)
+      {
+        found.name = Name(archive, chosen);
+        found.data = {std::unique_ptr<uint8_t[]>(new uint8_t[size]), size};
+        if (size) std::memcpy(found.data.data.get(), out + offset, size);
+      }
       else found.problem = "damaged";
       ISzAlloc_Free(&memory, out);
     }

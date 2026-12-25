@@ -4,8 +4,16 @@
 #include "common.h"
 
 #include <functional>
+#include <memory>
 
 namespace pogue::archive {
+
+// Memory that isn't cleared first, as a game can be large
+struct Bytes
+{
+  std::unique_ptr<uint8_t[]> data;
+  size_t size = 0;
+};
 
 constexpr size_t MOST = 512u << 20; // the largest cartridge there is
 
@@ -15,7 +23,7 @@ bool Is(const fs::path& path);
 struct Found
 {
   std::string name, problem;
-  std::vector<uint8_t> data;
+  Bytes data;
 };
 Found Read(const fs::path& path, const std::function<bool(const std::string& name)>& wanted);
 

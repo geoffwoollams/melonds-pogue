@@ -83,7 +83,7 @@ bool Load(Start start)
     std::copy(start.save.begin(), start.save.end(), cartridge.SRAM.get());
   }
   if (game.homebrew && !start.sdcard.empty()) cartridge.SDCard = FATStorageArgs{start.sdcard.string(), 128u << 20, false, std::nullopt};
-  auto cart = NDSCart::ParseROM(game.data.data(), u32(game.data.size()), nullptr, std::move(cartridge));
+  auto cart = NDSCart::ParseROM(std::move(game.data.data), u32(game.data.size), nullptr, std::move(cartridge));
   game.data = {};
   if (!cart) return false;
 

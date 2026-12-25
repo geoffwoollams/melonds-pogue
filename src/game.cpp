@@ -760,10 +760,7 @@ int Play(const Launch& launch)
   std::error_code error;
   const fs::path data = DataFolder();
   Problem problem;
-  const std::vector<Game> games = FindGames(launch.path, &problem);
-  if (games.empty()) return Fail(problem.code.c_str(), problem.message);
-  if (games.size() > 1) return Fail("several-games", "there are several games in " + launch.path + ": info gives the path of each");
-  std::optional<Game> game = ReadGame(games[0].path, true, &problem);
+  std::optional<Game> game = FindGame(launch.path, &problem);
   if (!game) return Fail(problem.code.c_str(), problem.message);
   if (!script::Read()) return Fail("bad-script", "MELONDS_POGUE_SCRIPT can't be read");
   const std::string id = game->id;

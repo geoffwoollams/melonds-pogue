@@ -178,25 +178,28 @@ std::optional<Game> ReadGame(const fs::path& path, bool whole, Problem* problem)
     else if (!found.problem.empty()) *problem = {"damaged", game.path + " is damaged"};
     if (!found.problem.empty()) return {};
     const auto read = [&](size_t at, size_t length) {
-      const size_t from = std::min(at, found.data.size()), to = std::min(from + length, found.data.size());
-      return std::vector<uint8_t>(found.data.begin() + long(from), found.data.begin() + long(to));
+      const size_t from = std::min(at, found.data.size), to = std::min(from + length, found.data.size);
+      return std::vector<uint8_t>(found.data.data.get() + from, found.data.data.get() + to);
     };
-    if (!Describe(read, found.data.size(), found.name, &game, problem)) return {};
+    if (!Describe(read, found.data.size, found.name, &game, problem)) return {};
     if (whole) game.data = std::move(found.data);
     return game;
   }
   const int file = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
   const off_t size = file < 0 ? -1 : lseek(file, 0, SEEK_END);
-  const auto read = [&](size_t at, size_t length) {
-    std::vector<uint8_t> part(at < size_t(size) ? std::min(length, size_t(size) - at) : 0);
+  const auto fill = [&](size_t at, uint8_t* data, size_t length) {
     size_t have = 0;
-    while (have < part.size())
+    while (have < length)
     {
-      const ssize_t got = pread(file, part.data() + have, part.size() - have, off_t(at + have));
+      const ssize_t got = pread(file, data + have, length - have, off_t(at + have));
       if (got <= 0) break;
       have += size_t(got);
     }
-    part.resize(have);
+    return have;
+  };
+  const auto read = [&](size_t at, size_t length) {
+    std::vector<uint8_t> part(at < size_t(size) ? std::min(length, size_t(size) - at) : 0);
+    part.resize(fill(at, part.data(), part.size()));
     return part;
   };
   bool good = size >= 0;
@@ -205,8 +208,8 @@ std::optional<Game> ReadGame(const fs::path& path, bool whole, Problem* problem)
   good = good && Describe(read, size_t(size), path.filename().string(), &game, problem);
   if (good && whole)
   {
-    game.data = read(0, size_t(size));
-    if (game.data.size() != size_t(size)) good = false, *problem = NotReadable(game.path);
+    game.data = {std::unique_ptr<uint8_t[]>(new uint8_t[size_t(size)]), size_t(size)};
+    if (fill(0, game.data.data.get(), game.data.size) != game.data.size) good = false, *problem = NotReadable(game.path);
   }
   if (file >= 0) close(file);
   if (!good) return {};
@@ -243,6 +246,18 @@ std::vector<Game> FindGames(const std::string& path, Problem* problem)
     else if (last.code != "not-ds") Log("%s", last.message.c_str());
   if (games.empty()) *problem = !last.code.empty() ? last : Problem{"not-ds", "there is no Nintendo DS game in " + at.string()};
   return games;
+}
+
+std::optional<Game> FindGame(const std::string& path, Problem* problem)
+{
+  std::error_code error;
+  const fs::path at = fs::absolute(path, error);
+  // A file is looked at once: unpacking takes long
+  if (fs::exists(at, error) && !fs::is_directory(at, error)) return ReadGame(at, true, problem);
+  const std::vector<Game> games = FindGames(path, problem);
+  if (games.size() == 1) return ReadGame(games[0].path, true, problem);
+  if (!games.empty()) *problem = {"several-games", "there are several games in " + path + ": info gives the path of each"};
+  return {};
 }
 
 int PrintGames(const std::string& path, const std::string& icons)
