@@ -1,0 +1,78 @@
+diff --git a/src/NDSCart/CartSD.cpp b/src/NDSCart/CartSD.cpp
+--- a/src/NDSCart/CartSD.cpp
++++ b/src/NDSCart/CartSD.cpp
+@@ -16,6 +16,7 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+ 
++#include <algorithm>
+ #include "CartSD.h"
+ #include "../NDS.h"
+ #include "../Utils.h"
+@@ -57,7 +58,7 @@ void CartSD::ApplyDLDIPatchAt(u8* binary, u32 dldioffset, const u8* patch, u32 p
+         return;
+     }
+ 
+-    Log(LogLevel::Info, "existing driver is: %s\n", &binary[dldioffset+0x10]);
++    Log(LogLevel::Info, "existing driver is: %.48s\n", &binary[dldioffset+0x10]);
+     Log(LogLevel::Info, "new driver is: %s\n", &patch[0x10]);
+ 
+     u32 memaddr = *(u32*)&binary[dldioffset+0x40];
+@@ -165,12 +166,23 @@ void CartSD::ApplyDLDIPatch(const u8* patch, u32 patchlen, bool readonly)
+ 
+     u8* binary = &ROM[offset];
+ 
+-    for (u32 i = 0; i < size; )
++    // only what is inside the ROM: a driver's place is as long as the driver
++    if (offset >= ROMLength)
++        return;
++    size = std::min(size, ROMLength - offset);
++
++    for (u32 i = 0; i + 12 <= size; )
+     {
+         if (*(u32*)&binary[i  ] == 0xBF8DA5ED &&
+             *(u32*)&binary[i+4] == 0x69684320 &&
+             *(u32*)&binary[i+8] == 0x006D6873)
+         {
++            if (patchlen > ROMLength - offset - i)
++            {
++                Log(LogLevel::Warn, "no room for a DLDI driver at %08X\n", offset+i);
++                break;
++            }
++
+             Log(LogLevel::Debug, "DLDI structure found at %08X (%08X)\n", i, offset+i);
+             ApplyDLDIPatchAt(binary, i, patch, patchlen, readonly);
+             i += patchlen;
+diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
+--- a/src/NDSCart.cpp
++++ b/src/NDSCart.cpp
+@@ -19,6 +19,7 @@
+ #include <string.h>
+ #include <inttypes.h>
+ #include <assert.h>
++#include <algorithm>
+ #include "NDS.h"
+ #include "DSi.h"
+ #include "NDSCart.h"
+@@ -339,7 +340,11 @@ void NDSCartSlot::DecryptSecureArea(u8* out) noexcept
+     u32 gamecode = header.GameCodeAsU32();
+     u32 arm9base = header.ARM9ROMOffset;
+ 
+-    memcpy(out, &cartrom[arm9base], 0x800);
++    // (it can begin closer than that to the end of a small ROM)
++    const u32 romlen = Cart->GetROMLength();
++    const u32 there = arm9base < romlen ? std::min<u32>(romlen - arm9base, 0x800) : 0;
++    memset(out, 0, 0x800);
++    memcpy(out, &cartrom[arm9base], there);
+ 
+     Key1_InitKeycode(false, gamecode, 2, 2);
+     Key1_Decrypt((u32*)&out[0]);
+@@ -527,7 +532,7 @@ void NDSCartSlot::SetCart(std::unique_ptr<CartCommon>&& cart) noexcept
+     const NDSHeader& header = Cart->GetHeader();
+     const ROMListEntry romparams = Cart->GetROMParams();
+     const u8* cartrom = Cart->GetROM();
+-    if (header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000)
++    if (header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000 && header.ARM9ROMOffset + 0x800 <= Cart->GetROMLength())
+     {
+         // reencrypt secure area if needed
+         if (*(u32*)&cartrom[header.ARM9ROMOffset] == 0xE7FFDEFF && *(u32*)&cartrom[header.ARM9ROMOffset + 0x10] != 0xE7FFDEFF)

@@ -183,6 +183,24 @@ write("odd/noise.nds", bytes(i * 37 & 255 for i in range(100000)))
 wild = bytearray(test); struct.pack_into("<4I", wild, 0x20, 0x8000, 0xFFFFFFF0, 0xFFFFFFF0, 0x3BFE00)
 write("odd/wild.nds", wild)
 write("odd/text.txt", b"no game")
+
+
+def at_the_end(size, first, program, code): # whose program is the last thing in it
+    data = bytearray(size)
+    data[0:12] = b"TESTGAME".ljust(12, b"\0"); data[12:16] = code
+    struct.pack_into("<4I", data, 0x20, first, 0x02000000, 0x02000000, len(program))
+    struct.pack_into("<4I", data, 0x30, 0x200, 0x02380000, 0x02380000, 4)
+    struct.pack_into("<I", data, 0x200, 0xEAFFFFFE)
+    struct.pack_into("<H", data, 0x15E, crc16(data[:0x15E]))
+    data[first:first + len(program)] = program
+    return data
+
+
+stay = struct.pack("<I", 0xEAFFFFFE)
+write("end/protected.nds", at_the_end(0x8000, 0x7F00, struct.pack("<II", 0xE7FFDEFF, 0xE7FFDEFF) + stay * 62, b"ENDE"))
+driver = stay * 60 + struct.pack("<I", 0xBF8DA5ED) + b" Chishm\0" + bytes([1, 15, 0, 15]) # a place for homebrew's SD card driver
+write("end/driver.nds", at_the_end(0x2000, 0x1F00, driver, b"####"))
+write("end/room.nds", at_the_end(0x2000, 0x1800, (driver + b"no driver").ljust(0x800, b"\0"), b"####"))
 write("odd/noise.zip", b"PK\3\4" + bytes(5000))
 write("odd/noise.7z", b"7z\xBC\xAF\x27\x1C" + bytes(i * 91 & 255 for i in range(5000)))
 with zipfile.ZipFile(os.path.join(folder, "odd/two.zip"), "w") as z:

@@ -220,6 +220,12 @@ part 3; } > "$work/3.log" 2>&1 &
 code crash crashed
 play dsi "$work/games/odd/dsi.nds" 1 <<< "1 quit"; code dsi dsi-only
 play cut "$work/games/odd/cut.nds" 1 <<< "1 quit"; code cut damaged
+# what is put into a game's program stays inside its file, also at its end: the C library looks for it, where it can
+checks=$(find /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib -maxdepth 1 -name libc_malloc_debug.so.0 2> /dev/null | head -1)
+for each in protected driver room; do
+    LD_PRELOAD=$checks GLIBC_TUNABLES=glibc.malloc.check=3 play end-$each "$work/games/end/$each.nds" 0 <<< "10 quit"
+done
+log end-driver "no room for a DLDI driver"; log end-room "existing driver is: no driver"
 play none "$work/games/none.nds" 1 <<< "1 quit"; code none missing
 play several "$work/games" 1 <<< "1 quit"; code several several-games
 play setting "$game" 1 --set resolution=99 <<< "1 quit"; code setting bad-setting
