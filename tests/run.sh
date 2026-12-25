@@ -228,7 +228,7 @@ DATA=$work/volume-1/data play volume-2 "$game" 0 <<< "20 menu
 80 press up 3
 100 press up 3
 120 press right 3
-140 press b 3
+140 press a 3
 220 shot @later.png
 221 quit"
 # (written when the menu closed, not at the end)
