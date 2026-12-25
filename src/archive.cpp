@@ -31,7 +31,7 @@ Found ReadZip(const fs::path& path, const std::function<bool(const std::string&)
     if (++count == 1) chosen = each;
   }
   if (count != 1) found.problem = count ? "several-games" : "missing";
-  else if (chosen.m_uncomp_size > MOST || !chosen.m_is_supported) found.problem = "damaged";
+  else if (chosen.m_uncomp_size > MOST || !chosen.m_comp_size || !chosen.m_is_supported) found.problem = "damaged";
   else
   {
     found.name = chosen.m_filename;

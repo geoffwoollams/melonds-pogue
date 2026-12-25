@@ -216,20 +216,23 @@ sees menu/pen 0.5 0.75 - 255 0
 # the volume is kept, whether the game is ended in the menu or the menu is closed first
 volume() { cat "$work/volume-1/data/volume" 2> /dev/null || echo 100; }
 play volume-1 "$game" 0 <<< "20 menu
-40 press up 2
-50 press up 2
-60 press up 2
-80 press left 2
-90 press left 2
-110 quit"
+60 press up 3
+80 press up 3
+100 press up 3
+120 press left 3
+140 press left 3
+170 quit"
 lower=$(volume); [ "$lower" -lt 100 ] && ok || bad "the volume, ended in the menu: $lower"
 DATA=$work/volume-1/data play volume-2 "$game" 0 <<< "20 menu
-40 press up 2
-50 press up 2
-60 press up 2
-80 press right 2
-95 press b 2
-130 quit"
+60 press up 3
+80 press up 3
+100 press up 3
+120 press right 3
+140 press b 3
+220 shot @later.png
+221 quit"
+# (written when the menu closed, not at the end)
+[ "$work/volume-1/data/volume" -ot "$work/volume-2/later.png" ] && ok || bad "the volume isn't written before the game ends"
 [ "$(volume)" -gt "$lower" ] && ok || bad "the volume, with the menu closed: $(volume), not more than $lower"
 part 3; } > "$work/3.log" 2>&1 &
 
@@ -243,6 +246,11 @@ checks=$(find /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib -maxdepth 1 -name li
 for each in protected driver room; do
     LD_PRELOAD=$checks GLIBC_TUNABLES=glibc.malloc.check=3 play end-$each "$work/games/end/$each.nds" 0 <<< "10 quit"
 done
+play end-outside "$work/games/end/outside.nds" 0 <<< "20 save 1
+30 load 1
+40 quit"
+log end-outside "^state 1: saved"; log end-outside "^state 1: loaded"
+[ -n "$checks" ] || echo "no libc_malloc_debug here: the C library doesn't look for writing outside of a game"
 log end-driver "no room for a DLDI driver"; log end-room "existing driver is: no driver"
 play none "$work/games/none.nds" 1 <<< "1 quit"; code none missing
 play several "$work/games" 1 <<< "1 quit"; code several several-games

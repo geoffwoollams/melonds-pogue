@@ -1,0 +1,68 @@
+diff --git a/src/NDS.cpp b/src/NDS.cpp
+--- a/src/NDS.cpp
++++ b/src/NDS.cpp
+@@ -16,6 +16,8 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+ 
++#include <algorithm>
++#include <utility>
+ #include <assert.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -343,17 +345,27 @@ void NDS::SetupDirectBoot()
+         }
+     }
+ 
++    // the last word of a program can begin inside the ROM and end outside
++    const u32 romlen = NDSCartSlot.GetCart()->GetROMLength();
++    const auto word = [&](u32 offset)
++    {
++        u32 val = 0;
++        if (offset < romlen)
++            memcpy(&val, &cartrom[offset], std::min<u32>(romlen - offset, 4));
++        return val;
++    };
++
+     // CHECKME: firmware seems to load this in 0x200 byte chunks
+ 
+     for (u32 i = arm9start; i < header.ARM9Size; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[header.ARM9ROMOffset+i];
++        u32 tmp = word(header.ARM9ROMOffset+i);
+         NDS::ARM9Write32(header.ARM9RAMAddress+i, tmp);
+     }
+ 
+     for (u32 i = 0; i < header.ARM7Size; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[header.ARM7ROMOffset+i];
++        u32 tmp = word(header.ARM7ROMOffset+i);
+         NDS::ARM7Write32(header.ARM7RAMAddress+i, tmp);
+     }
+ 
+diff --git a/src/NDSCart/CartCommon.cpp b/src/NDSCart/CartCommon.cpp
+--- a/src/NDSCart/CartCommon.cpp
++++ b/src/NDSCart/CartCommon.cpp
+@@ -16,6 +16,8 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+ 
++#include <algorithm>
++#include <utility>
+ #include "CartCommon.h"
+ #include "../NDS.h"
+ #include "../Utils.h"
+@@ -68,8 +70,11 @@ u32 CartCommon::Checksum() const
+ 
+     if (IsDSi)
+     {
+-        crc = CRC32(&ROM[header.DSiARM9iROMOffset], header.DSiARM9iSize, crc);
+-        crc = CRC32(&ROM[header.DSiARM7iROMOffset], header.DSiARM7iSize, crc);
++        // (only what the ROM has of them: nothing else needs these, and they can be cut off)
++        for (const auto& [offset, size] : {std::pair<u32, u32>(header.DSiARM9iROMOffset, header.DSiARM9iSize),
++                                           std::pair<u32, u32>(header.DSiARM7iROMOffset, header.DSiARM7iSize)})
++            if (offset < ROMLength)
++                crc = CRC32(&ROM[offset], std::min(size, ROMLength - offset), crc);
+     }
+ 
+     return crc;

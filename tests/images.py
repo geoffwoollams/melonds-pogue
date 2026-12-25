@@ -199,6 +199,9 @@ def at_the_end(size, first, program, code): # whose program is the last thing in
 stay = struct.pack("<I", 0xEAFFFFFE)
 write("end/protected.nds", at_the_end(0x8000, 0x7F00, struct.pack("<II", 0xE7FFDEFF, 0xE7FFDEFF) + stay * 62, b"ENDE"))
 driver = stay * 60 + struct.pack("<I", 0xBF8DA5ED) + b" Chishm\0" + bytes([1, 15, 0, 15]) # a place for homebrew's SD card driver
+outside = bytearray(game(b"DSIO", unit=2)) # and its part for the DSi, which isn't used, is somewhere else altogether
+struct.pack_into("<I", outside, 0x1B0, 1); struct.pack_into("<4I", outside, 0x1C0, 0x30000000, 0, 0, 0x4000); struct.pack_into("<4I", outside, 0x1D0, 0x8000, 0, 0, 0x7FFFFFFF)
+write("end/outside.nds", outside)
 write("end/driver.nds", at_the_end(0x2000, 0x1F00, driver, b"####"))
 write("end/room.nds", at_the_end(0x2000, 0x1800, (driver + b"no driver").ljust(0x800, b"\0"), b"####"))
 write("odd/noise.zip", b"PK\3\4" + bytes(5000))
