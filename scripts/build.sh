@@ -35,9 +35,9 @@ inside() { # IMAGE COMMANDS
 }
 for machine in $machines; do
     if [ "$machine" = x86_64 ]; then
-        name=melonds-pogue-build out=build/$folder sdl=build/sdl-$(commit SDL3) program=dist/melonds-pogue tool= more= overlay=
+        name=melonds-pogue-build out=build/$folder sdl=build/sdl3-$(commit SDL3) program=dist/melonds-pogue tool= more= overlay=
     else
-        name=melonds-pogue-build-aarch64 out=build/$folder-aarch64 sdl=build/sdl-aarch64-$(commit SDL3) program=dist/aarch64/melonds-pogue
+        name=melonds-pogue-build-aarch64 out=build/$folder-aarch64 sdl=build/sdl3-aarch64-$(commit SDL3) program=dist/aarch64/melonds-pogue
         tool=aarch64-linux-gnu- more="-DCMAKE_TOOLCHAIN_FILE=$PWD/docker/aarch64/toolchain.cmake"
         # cargo keeps what is for another machine somewhere else than pogue-overlay's CMakeLists.txt looks
         overlay=$PWD/$out/cargo/aarch64-unknown-linux-gnu/release/libpogue_overlay.a
@@ -47,9 +47,10 @@ for machine in $machines; do
     inside $name "
     export PATH=/opt/cargo/bin:\$PATH
     flags='-DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-ffile-prefix-map=$PWD/= -DCMAKE_CXX_FLAGS=-ffile-prefix-map=$PWD/= $more'
-    # SDL3, linked in. It opens the desktop's libraries (Wayland, X11, PipeWire...) as it needs them
+    # SDL3, linked in. It opens the desktop's libraries (Wayland, X11, PipeWire...) as it needs them. In sections, so that what
+    # isn't used is left out of the program
     if [ ! -e $sdl/done ]; then
-        { cmake -S upstream/SDL3 -B $sdl/build -G Ninja \$flags -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+        { cmake -S upstream/SDL3 -B $sdl/build -G Ninja \$flags -DCMAKE_C_FLAGS='-ffile-prefix-map=$PWD/= -ffunction-sections -fdata-sections' -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
             -DSDL_CAMERA=OFF -DSDL_GPU=OFF -DSDL_RENDER=OFF -DCMAKE_INSTALL_PREFIX=$PWD/$sdl &&
             nice ninja -j $jobs -C $sdl/build install && rm -r $sdl/build && touch $sdl/done; } > build/sdl.log 2>&1 || { tail -40 build/sdl.log; exit 1; }
     fi
