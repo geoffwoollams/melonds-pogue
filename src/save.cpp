@@ -132,7 +132,7 @@ bool Flush()
 void WriteInCrash()
 {
   // In the middle of the game's saving the file stays as it was before, which is whole
-  if (!s_lock || (!s_changed && !s_flushing && !s_writing.valid()) || (s_quiet < QUIET && !s_flushing)) return;
+  if (s_lock < 0 || (!s_changed && !s_flushing && !s_writing.valid()) || (s_quiet < QUIET && !s_flushing)) return;
   size_t size;
   const uint8_t* data = console::Save(&size);
   if (!data || !size) return;

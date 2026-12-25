@@ -86,6 +86,7 @@ const std::string& Get(const std::string& name)
   static const std::string nothing;
   if (const auto it = g_set.find(name); it != g_set.end()) return it->second;
   static std::map<std::string, std::string> fallbacks;
+  if (const auto it = fallbacks.find(name); it != fallbacks.end()) return it->second;
   const Setting* setting = Find(name);
   return setting ? fallbacks.emplace(name, setting->fallback).first->second : nothing;
 }
