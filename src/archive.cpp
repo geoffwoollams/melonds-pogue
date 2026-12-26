@@ -10,13 +10,16 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <memory>
+#include <new>
 
 namespace pogue::archive {
 
 namespace {
 
 constexpr UInt32 FILES = 10'000; // more than that isn't a game's archive
+constexpr size_t STEP = 4u << 20; // memory is taken as it is filled, whatever sizes an archive claims
 
 // The beginning of a file, which grows as more of it is asked for
 class Beginning
@@ -52,6 +55,8 @@ struct Zip
 
   Zip(const fs::path& path, const Wanted& wanted)
   {
+    // Cleared, as damaged data can ask for what was never unpacked
+    zip.m_pAlloc = [](void*, size_t items, size_t size) { return std::calloc(items, size); };
     if (!mz_zip_reader_init_file(&zip, path.c_str(), 0))
     {
       problem = "damaged";
@@ -91,9 +96,13 @@ std::string LookInZip(const fs::path& path, const Wanted& wanted, const Look& lo
     mz_zip_reader_extract_iter_new(&zip.zip, zip.chosen.m_file_index, 0), mz_zip_reader_extract_iter_free);
   if (!unpacker) return "damaged";
   const auto more = [&](std::vector<uint8_t>& have, size_t end) {
-    const size_t before = have.size();
-    have.resize(end);
-    return mz_zip_reader_extract_iter_read(unpacker.get(), have.data() + before, end - before) == end - before;
+    while (have.size() < end)
+    {
+      const size_t before = have.size(), size = std::min(end - before, STEP);
+      have.resize(before + size);
+      if (mz_zip_reader_extract_iter_read(unpacker.get(), have.data() + before, size) != size) return false;
+    }
+    return true;
   };
   return LookAt({0, size_t(zip.chosen.m_uncomp_size), more}, zip.chosen.m_filename, size_t(zip.chosen.m_uncomp_size), look);
 }
@@ -226,19 +235,19 @@ public:
 
   bool More(std::vector<uint8_t>& have, size_t end)
   {
-    // What was unpacked is where the next part copies from
-    have.resize(end);
     CLzmaDec& state = two_.decoder;
-    state.dic = have.data(), state.dicBufSize = end;
     while (state.dicPos < end)
     {
+      // What was unpacked is where the next part copies from
+      if (state.dicPos == have.size()) have.resize(std::min(end, have.size() + STEP));
+      state.dic = have.data(), state.dicBufSize = have.size();
       const void* in = nullptr;
       size_t size = size_t(std::min<UInt64>(packed_, SevenZip::INPUT));
       if (ILookInStream_Look(&from_.stream.vt, &in, &size) != SZ_OK) return false;
       const size_t before = state.dicPos;
       ELzmaStatus status;
-      if ((one_ ? LzmaDec_DecodeToDic(&state, end, static_cast<const Byte*>(in), &size, LZMA_FINISH_ANY, &status)
-                : Lzma2Dec_DecodeToDic(&two_, end, static_cast<const Byte*>(in), &size, LZMA_FINISH_ANY, &status)) != SZ_OK ||
+      if ((one_ ? LzmaDec_DecodeToDic(&state, have.size(), static_cast<const Byte*>(in), &size, LZMA_FINISH_ANY, &status)
+                : Lzma2Dec_DecodeToDic(&two_, have.size(), static_cast<const Byte*>(in), &size, LZMA_FINISH_ANY, &status)) != SZ_OK ||
           ILookInStream_Skip(&from_.stream.vt, size) != SZ_OK || (!size && state.dicPos == before))
         return false;
       packed_ -= size;
@@ -304,7 +313,14 @@ Found Read(const fs::path& path, const Wanted& wanted) { return BeginsLikeZip(pa
 
 std::string LookInside(const fs::path& path, const Wanted& wanted, const Look& look)
 {
-  return BeginsLikeZip(path) ? LookInZip(path, wanted, look) : LookIn7z(path, wanted, look);
+  try
+  {
+    return BeginsLikeZip(path) ? LookInZip(path, wanted, look) : LookIn7z(path, wanted, look);
+  }
+  catch (const std::bad_alloc&)
+  {
+    return "damaged";
+  }
 }
 
 } // namespace pogue::archive
