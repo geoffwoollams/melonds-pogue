@@ -19,12 +19,19 @@ constexpr size_t MOST = 512u << 20; // the largest cartridge there is
 
 // Whether the file begins like one
 bool Is(const fs::path& path);
+using Wanted = std::function<bool(const std::string& name)>;
 // The one file in it whose name `wanted` agrees to. `problem` is none, or: "damaged", "several-games", "missing"
 struct Found
 {
   std::string name, problem;
   Bytes data;
 };
-Found Read(const fs::path& path, const std::function<bool(const std::string& name)>& wanted);
+Found Read(const fs::path& path, const Wanted& wanted);
+
+// The same file without all of it: only as much is unpacked as `read` is asked for, from its beginning on, so damage after that isn't
+// found. `read` gives a part, or less at the file's end. Returns the problem
+using Part = std::function<std::vector<uint8_t>(size_t at, size_t length)>;
+using Look = std::function<void(const std::string& name, size_t size, const Part& read)>;
+std::string LookInside(const fs::path& path, const Wanted& wanted, const Look& look);
 
 } // namespace pogue::archive

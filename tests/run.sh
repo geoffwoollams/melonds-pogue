@@ -40,6 +40,16 @@ info flash.nds 'd[0]["region"]' Europe
 info packed.zip 'd[0]["id"], d[0]["path"].split("/")[-1]' "('TSTE', 'packed.zip')"
 [ ! -e "$work/games/packed.7z" ] || info packed.7z 'd[0]["id"]' TSTE
 info changed.nds 'd[0]["id"]' TSTE
+# packed in any way it is the same game, and only its beginning is unpacked to see that
+for each in "Test Game" homebrew; do
+    said='{k: d[0][k] for k in ("name", "id", "region", "names", "homebrew")}, open(d[0]["icon"], "rb").read()'
+    of="ways/Test Game.nds" ways="deflate.zip stored.zip lzma2.7z lzma.7z ppmd.7z filter.7z copy.7z late/deflate.zip late/lzma2.7z"
+    [ "$each" = "Test Game" ] || { of=homebrew/homebrew.nds ways="own.zip own.7z"; }
+    "$program" info "$work/games/$of" --icons "$work/icons" > "$work/info.json" 2> /dev/null; ended "info $of" $?
+    right=$(json "$work/info.json" "$said")
+    [[ $right == *PNG* ]] && ok || bad "info $of: $right"
+    for way in $ways; do [[ $way == *.7z && ! -e $work/games/ways/$way ]] || info "ways/$way" "$said" "$right"; done
+done
 info both.nds 'd[0]["id"]' BTHE
 info homebrew.nds 'd[0]["homebrew"], d[0]["id"].rsplit("-", 1)[0]' "(True, 'test-game-the-second-line')"
 info sub 'd[0]["name"]' "No Name"
@@ -241,6 +251,9 @@ part 3; } > "$work/3.log" 2>&1 &
 code crash crashed
 play dsi "$work/games/odd/dsi.nds" 1 <<< "1 quit"; code dsi dsi-only
 play cut "$work/games/odd/cut.nds" 1 <<< "1 quit"; code cut damaged
+for each in deflate.zip lzma2.7z; do
+    [ ! -e "$work/games/ways/late/$each" ] || { play late-$each "$work/games/ways/late/$each" 1 <<< "1 quit"; code late-$each damaged; }
+done
 # what is put into a game's program stays inside its file, also at its end: the C library looks for it, where it can
 checks=$(find /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib -maxdepth 1 -name libc_malloc_debug.so.0 2> /dev/null | head -1)
 for each in protected driver room; do

@@ -172,17 +172,24 @@ std::optional<Game> ReadGame(const fs::path& path, bool whole, Problem* problem)
   game.path = fs::absolute(path, error).lexically_normal().string();
   if (archive::Is(path))
   {
-    archive::Found found = archive::Read(path, HasEnding);
+    archive::Found found;
+    bool good = false;
+    if (whole) found = archive::Read(path, HasEnding);
+    else
+      found.problem = archive::LookInside(path, HasEnding, [&](const std::string& name, size_t size, const archive::Part& read) {
+        good = Describe(read, size, name, &game, problem);
+      });
     if (found.problem == "several-games") *problem = {"several-games", game.path + " has several games in it"};
     else if (found.problem == "missing") *problem = {"not-ds", game.path + " has no Nintendo DS game in it"};
     else if (!found.problem.empty()) *problem = {"damaged", game.path + " is damaged"};
     if (!found.problem.empty()) return {};
+    if (!whole) return good ? std::optional<Game>(std::move(game)) : std::nullopt;
     const auto read = [&](size_t at, size_t length) {
       const size_t from = std::min(at, found.data.size), to = std::min(from + length, found.data.size);
       return std::vector<uint8_t>(found.data.data.get() + from, found.data.data.get() + to);
     };
     if (!Describe(read, found.data.size, found.name, &game, problem)) return {};
-    if (whole) game.data = std::move(found.data);
+    game.data = std::move(found.data);
     return game;
   }
   const int file = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
