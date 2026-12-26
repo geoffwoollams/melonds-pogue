@@ -6,7 +6,10 @@
 #include <miniz.h>
 #include <sys/stat.h>
 
+#include <chrono>
 #include <cstring>
+#include <exception>
+#include <future>
 
 namespace pogue::states {
 
@@ -22,7 +25,20 @@ struct Header
 constexpr size_t MOST = 256u << 20;
 
 fs::path s_folder;
+std::future<bool> s_writing;
+int s_slot;
 fs::path File(int slot) { return s_folder / ("slot" + std::to_string(slot + 1) + ".state"); }
+
+bool Write(const fs::path& path, const std::vector<uint8_t>& state)
+{
+  Header header;
+  header.size = uint32_t(state.size());
+  mz_ulong size = mz_compressBound(mz_ulong(state.size()));
+  std::vector<uint8_t> file(sizeof header + size);
+  if (mz_compress2(file.data() + sizeof header, &size, state.data(), mz_ulong(state.size()), MZ_BEST_SPEED) != MZ_OK) return false;
+  std::memcpy(file.data(), &header, sizeof header);
+  return WriteFile(path, file.data(), sizeof header + size);
+}
 
 } // namespace
 
@@ -30,15 +46,28 @@ void Open(const fs::path& folder) { s_folder = folder; }
 
 bool Save(int slot)
 {
-  const std::vector<uint8_t> state = console::SaveState();
-  if (state.empty()) return false;
-  Header header;
-  header.size = uint32_t(state.size());
-  mz_ulong size = mz_compressBound(mz_ulong(state.size()));
-  std::vector<uint8_t> file(sizeof header + size);
-  if (mz_compress2(file.data() + sizeof header, &size, state.data(), mz_ulong(state.size()), MZ_BEST_SPEED) != MZ_OK) return false;
-  std::memcpy(file.data(), &header, sizeof header);
-  return WriteFile(File(slot), file.data(), sizeof header + size);
+  std::vector<uint8_t> state = console::SaveState();
+  if (state.empty() || s_writing.valid()) return false;
+  s_slot = slot;
+  s_writing = std::async(std::launch::async, [path = File(slot), state = std::move(state)] {
+    try
+    {
+      return Write(path, state);
+    }
+    catch (const std::exception&) // no memory left
+    {
+      return false;
+    }
+  });
+  return true;
+}
+
+bool Writing() { return s_writing.valid(); }
+
+std::optional<Done> Written(bool wait)
+{
+  if (!s_writing.valid() || (!wait && s_writing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return {};
+  return Done{s_slot, s_writing.get()};
 }
 
 bool Load(int slot)

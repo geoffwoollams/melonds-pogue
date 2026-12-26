@@ -495,7 +495,19 @@ if cc -shared -fPIC tests/slow.c -o "$work/slow.so"; then
 121 quit"
     log2 slow/log.txt "^the game was still ending"
     sees slow-2/1 0.5 0.25 "$(red 2)" 0 -
-    unset SLOW_UNTIL
+    # a state is written while the game goes on, and whatever needs it waits for it
+    export SLOW_UNTIL=$work/slow-state-now SLOW_FILE=/slot
+    (for ((i = 0; i < 600 * slower; i++)); do [ "$(grep -cs "^report" "$work/slow-state/data/log.txt")" = 2 ] && break; sleep 0.05; done; touch "$SLOW_UNTIL") &
+    LD_PRELOAD=$work/slow.so play slow-state "$game" 0 <<< "29 report
+30 save 1
+60 report
+61 load 1
+70 save 2
+70 quit"
+    is "slow-state: in this order" "$(sed -n 's/^\(report\|state [0-9]*: [a-z]*\).*/\1/p' "$work/slow-state/data/log.txt" | tr '\n' ',')" \
+        "report,report,state 1: saved,state 1: loaded,state 2: saved,"
+    [ -s "$work/slow-state/data/states/TSTE/slot2.state" ] && ok || bad "slow-state: quitting lost a state"
+    unset SLOW_UNTIL SLOW_FILE
 else bad "tests/slow.c doesn't compile"; fi
 part 15; } > "$work/15.log" 2>&1 &
 wait

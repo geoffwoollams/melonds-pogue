@@ -65,6 +65,8 @@ struct Runner
   uint64_t mouse_at = 0;
   bool mouse_hidden = false;
   int volume = -1; // chosen in the menu, and not in its file yet
+  uint64_t state_at = 0; // when the state that is being written was asked for
+  int state_held = 0; // milliseconds the game stood still for it
 
   // How the game keeps to the console's own speed
   uint64_t due = 0;
@@ -267,13 +269,26 @@ void SetLid(bool closed)
 
 void ShowSlot(int slot) { pogue_overlay_set_slot(r.overlay, slot, states::Time(slot)); }
 
-bool SaveState(int slot)
+// Once a state's file is written, or `now`. `tell`: the menu, which waits for it
+void KeepState(bool now, bool tell)
 {
-  const uint64_t start = SDL_GetTicks();
+  const auto done = states::Written(now);
+  if (!done) return;
+  Log("state %d: %s in %d ms, %d of them between two frames", done->slot + 1, done->worked ? "saved" : "error not saved",
+      int(SDL_GetTicks() - r.state_at), r.state_held);
+  ShowSlot(done->slot);
+  if (tell) pogue_overlay_state_result(r.overlay, done->worked);
+}
+
+void SaveState(int slot)
+{
+  KeepState(true, false); // the one before, if the menu didn't wait for it
+  r.state_at = SDL_GetTicks();
   const bool worked = states::Save(slot);
-  Log("state %d: %s in %d ms", slot + 1, worked ? "saved" : "error not saved", int(SDL_GetTicks() - start));
-  ShowSlot(slot);
-  return worked;
+  r.state_held = int(SDL_GetTicks() - r.state_at);
+  if (worked) return;
+  Log("state %d: error not saved", slot + 1);
+  pogue_overlay_state_result(r.overlay, false);
 }
 
 bool LoadState(int slot)
@@ -283,6 +298,7 @@ bool LoadState(int slot)
     Log("state %d: not loaded while playing with others", slot + 1);
     return false;
   }
+  KeepState(true, false);
   const uint64_t start = SDL_GetTicks();
   const bool worked = states::Load(slot);
   Log("state %d: %s in %d ms", slot + 1, worked ? "loaded" : "error not loaded", int(SDL_GetTicks() - start));
@@ -332,7 +348,7 @@ void DoActions()
       case POGUE_OVERLAY_SET_PAUSED:
         r.wants_pause = action.a;
         break;
-      case POGUE_OVERLAY_SAVE_STATE: pogue_overlay_state_result(r.overlay, SaveState(action.a)); break;
+      case POGUE_OVERLAY_SAVE_STATE: SaveState(action.a); break;
       case POGUE_OVERLAY_LOAD_STATE: pogue_overlay_state_result(r.overlay, LoadState(action.a)); break;
       case POGUE_OVERLAY_SET_VOLUME: SetVolume(action.a); break;
       case POGUE_OVERLAY_SCREENSHOT: pogue_overlay_screenshot_result(r.overlay, Screenshot()); break;
@@ -652,11 +668,12 @@ void Loop()
     {
       // Nothing moves but the menu
       const int32_t change = pogue_overlay_next_change(r.overlay);
-      if (SDL_WaitEventTimeout(&event, script::Active() ? 15 : change < 0 ? 100 : std::clamp(change, 8, 100))) DoEvent(event);
+      if (SDL_WaitEventTimeout(&event, script::Active() || states::Writing() ? 15 : change < 0 ? 100 : std::clamp(change, 8, 100))) DoEvent(event);
     }
     while (SDL_PollEvent(&event)) DoEvent(event);
     pogue_overlay_sdl3_update(r.helper);
     DoActions();
+    KeepState(false, true);
     if (!r.running) break;
     if (!pogue_overlay_has_input(r.overlay)) KeepVolume();
     const bool linked = wireless::Linked();
@@ -875,9 +892,10 @@ int Play(const Launch& launch)
   const bool saved = save::Flush();
   wireless::Close();
   console::Unload();
-  if (!saved) return Fail("save-not-written", "the save can't be written to " + save_folder.string()), End(1);
-  KeepVolume();
-  return End(0);
+  const int status = saved ? 0 : Fail("save-not-written", "the save can't be written to " + save_folder.string());
+  KeepState(true, false);
+  if (saved) KeepVolume();
+  return End(status);
 }
 
 } // namespace pogue
