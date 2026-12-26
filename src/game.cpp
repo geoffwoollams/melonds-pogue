@@ -788,7 +788,9 @@ std::array<uint8_t, 6> Address()
 std::string ConsoleLanguage()
 {
   if (Get("language") != "auto") return Get("language");
-  return std::string(texts::Language()).substr(0, 2);
+  // the console has Chinese only as China writes it
+  const std::string language = texts::Language();
+  return language == "zh-TW" ? "en" : language.substr(0, 2);
 }
 
 } // namespace

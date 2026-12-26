@@ -32,6 +32,7 @@ info() { # PATH EXPRESSION EXPECTED
     ended "info $1" $?
     is "info $1: $2" "$(json "$work/info.json" "$2")" "$3"
 }
+wrong=$(python3 -I tests/words.py) && ok || bad "its own words: $wrong"
 info "Test Game.nds" 'd[0]["name"], d[0]["id"], d[0]["region"], d[0]["homebrew"], len(d)' "('Test Game: The Second Line', 'TSTE', 'USA', False, 1)"
 info "Test Game.nds" 'sorted(d[0]["names"].items())' "[('de', 'Prüfspiel'), ('en', 'Test Game: The Second Line'), ('es', 'Juego'), ('fr', \"Jeu d'essai\"), ('ja', 'テスト')]"
 is "the icon" "$(python3 -I -c 'import struct, sys
