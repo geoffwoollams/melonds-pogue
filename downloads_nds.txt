@@ -11,3 +11,5 @@
 # scripts/release.sh writes the entries.
 #
 # ---- entries
+
+runtime v0.1.0 43fcf2d24e33027bbdf9d6856ca1e0a0e75b858b71c5582e756d880638609d8e 0 https://github.com/geoffwoollams/melonds-pogue/releases/download/v0.1.0/melonds-pogue-x86_64.tar.xz
