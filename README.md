@@ -33,9 +33,23 @@ choose the game's own wireless mode on each. A firewall has to let UDP ports 477
 Saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/melonds-pogue/`. Nothing is ever written beside a game. When something goes wrong, see
 [Troubleshooting](https://github.com/geoffwoollams/melonds-pogue/wiki/Troubleshooting).
 
-## Thanks and licences
+## Compared to melonDS
 
-melonds-pogue is built on [melonDS](https://github.com/melonDS-emu/melonDS), by the melonDS team, which does the work of being the console.
+- Local wireless finds other copies by itself, on one computer, a local network or a VPN.
+- For a game that isn't in the list, the kind of save memory is found from how the game uses it.
+- Loading a saved state leaves the game's own save as it is, so an older state can't undo it.
+- Saves in flash memory are erased and written more as the cartridge did it.
+- A damaged or hostile game file can no longer make the console write past the end of the game's data.
+- Nobody can take a player's place in a wireless game by repeating its greeting.
+- The game goes on while a saved state is compressed and written.
+- Controllers are found without opening every input device, so a game starts sooner, and a game in an archive is unpacked once.
+
+## Thanks
+
+Thank you to the [melonDS](https://github.com/melonDS-emu/melonDS) team, whose work does the work of being the console. Thanks too to the developers of
+[SDL](https://libsdl.org), [miniz](https://github.com/richgel999/miniz) and [7-Zip](https://www.7-zip.org).
+
+## Licences
 
 melonds-pogue's own work is under the GNU General Public License 3.0 or later ([LICENSE](LICENSE)), as melonDS is. A release has the
 licences of everything in it in `THIRD-PARTY`, and the source beside it.
