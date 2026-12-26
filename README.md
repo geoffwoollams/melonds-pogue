@@ -46,7 +46,7 @@ Saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/melonds-pog
 
 ## Thanks
 
-Thank you to the [melonDS](https://github.com/melonDS-emu/melonDS) team, whose work does the work of being the console. Thanks too to the developers of
+Thank you to the [melonDS](https://github.com/melonDS-emu/melonDS) team, whose work this is built on. Thanks too to the developers of
 [SDL](https://libsdl.org), [miniz](https://github.com/richgel999/miniz) and [7-Zip](https://www.7-zip.org).
 
 ## Licences
