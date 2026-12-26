@@ -1,0 +1,41 @@
+diff --git a/src/joystick/linux/SDL_sysjoystick.c b/src/joystick/linux/SDL_sysjoystick.c
+index ede0d5e..b8dae2f 100644
+--- a/src/joystick/linux/SDL_sysjoystick.c
++++ b/src/joystick/linux/SDL_sysjoystick.c
+@@ -467,13 +467,8 @@ static void MaybeAddDevice(const char *path)
+         return;
+     }
+ 
+-    fd = open(path, O_RDONLY | O_CLOEXEC, 0);
+-    if (fd < 0) {
+-        return;
+-    }
+-
+-    if (fstat(fd, &sb) == -1) {
+-        close(fd);
++    // melonds-pogue: not opened yet. Closing an input device can take the kernel 10 ms, and most aren't controllers
++    if (stat(path, &sb) == -1) {
+         return;
+     }
+ 
+@@ -561,7 +556,9 @@ static void MaybeAddDevice(const char *path)
+     }
+ 
+ done:
+-    close(fd);
++    if (fd >= 0) {
++        close(fd);
++    }
+     SDL_UnlockJoysticks();
+ }
+ 
+@@ -1054,8 +1051,7 @@ static bool LINUX_JoystickInit(void)
+                 return SDL_SetError("Could not set up joystick <-> udev callback");
+             }
+ 
+-            // Force a scan to build the initial device list
+-            SDL_UDEV_Scan();
++            // melonds-pogue: no scan. LINUX_JoystickDetect() above has added them all, and what came since is told of
+         } else {
+             SDL_LogDebug(SDL_LOG_CATEGORY_INPUT,
+                          "udev init failed, disabling udev integration");
