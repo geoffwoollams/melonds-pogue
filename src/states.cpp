@@ -49,20 +49,32 @@ bool Save(int slot)
   std::vector<uint8_t> state = console::SaveState();
   if (state.empty() || s_writing.valid()) return false;
   s_slot = slot;
-  s_writing = std::async(std::launch::async, [path = File(slot), state = std::move(state)] {
-    try
-    {
-      return Write(path, state);
-    }
-    catch (const std::exception&) // no memory left
-    {
-      return false;
-    }
-  });
+  try
+  {
+    s_writing = std::async(std::launch::async, [path = File(slot), state = std::move(state)] {
+      try
+      {
+        return Write(path, state);
+      }
+      catch (const std::exception&) // no memory left
+      {
+        return false;
+      }
+    });
+  }
+  catch (const std::exception&) // no more threads
+  {
+    return false;
+  }
   return true;
 }
 
 bool Writing() { return s_writing.valid(); }
+
+void Wait()
+{
+  if (s_writing.valid()) s_writing.wait();
+}
 
 std::optional<Done> Written(bool wait)
 {

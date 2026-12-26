@@ -13,6 +13,7 @@ void Open(const fs::path& folder);
 // when it is done. False: there is no state to write
 bool Save(int slot);
 bool Writing();
+void Wait();
 // The one that was written since, once; `wait` for it if there is one
 struct Done
 {

@@ -888,11 +888,18 @@ int Play(const Launch& launch)
   watch::Look(WantsOut);
   Loop();
   Log(watch::Ending() ? "told to end" : "ended");
+  // The player's last state has the time it needs. Who doesn't want to wait for the disk closes the window once more
+  if (!watch::Ending() && states::Writing())
+  {
+    const watch::Away away;
+    states::Wait();
+  }
   watch::End();
   const bool saved = save::Flush();
   wireless::Close();
   console::Unload();
   const int status = saved ? 0 : Fail("save-not-written", "the save can't be written to " + save_folder.string());
+  watch::End(status);
   KeepState(true, false);
   if (saved) KeepVolume();
   return End(status);

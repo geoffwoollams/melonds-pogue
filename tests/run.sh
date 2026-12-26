@@ -286,7 +286,9 @@ wait $! && ok || bad "twice-1 ended wrongly"
 mkdir -p "$work/broken/data/saves/TSTE" "$work/broken/data/states/TSTE"
 : > "$work/broken/data/saves/TSTE/game.sav"; echo x > "$work/broken/data/states/TSTE/slot1.state"
 head -c 200000 /dev/urandom > "$work/broken/data/states/TSTE/slot2.state"; echo nonsense > "$work/broken/data/screens"
+mkdir -p "$work/broken/data/states/TSTE/slot5.state/in-the-way"
 play broken "$game" 0 <<< "10 save 4
+11 save 5
 20 load 1
 21 load 2
 22 load 3
@@ -294,6 +296,7 @@ play broken "$game" 0 <<< "10 save 4
 80 shot @1.png
 81 quit"
 [ -f "$work/broken/data/saves/TSTE/game.sav.damaged" ] && ok || bad "a broken save is kept"
+log broken "^state 4: saved"; log broken "^state 5: error not saved"
 sees broken/1 0.5 0.25 "$(red 1)" 0 -
 # states that are cut short or changed: they are refused, and the game goes on
 python3 -I tests/broken_states.py "$work/broken/data/states/TSTE/slot4.state" "$work/states/data/states/TSTE"
@@ -520,6 +523,13 @@ if cc -shared -fPIC tests/slow.c -o "$work/slow.so"; then
     is "slow-state: in this order" "$(sed -n 's/^\(report\|state [0-9]*: [a-z]*\).*/\1/p' "$work/slow-state/data/log.txt" | tr '\n' ',')" \
         "report,report,state 1: saved,state 1: loaded,state 2: saved,"
     [ -s "$work/slow-state/data/states/TSTE/slot2.state" ] && ok || bad "slow-state: quitting lost a state"
+    # also for longer than a stuck game has to end
+    export SLOW_UNTIL=$work/slow-quit-now
+    (for ((i = 0; i < 600 * slower; i++)); do grep -qs "^ended" "$work/slow-quit/data/log.txt" && break; sleep 0.05; done; sleep 3; touch "$SLOW_UNTIL") &
+    LD_PRELOAD=$work/slow.so play slow-quit "$game" 0 <<< "30 save 1
+31 quit"
+    log slow-quit "^state 1: saved"
+    [ -s "$work/slow-quit/data/states/TSTE/slot1.state" ] && ok || bad "slow-quit: quitting lost a state"
     unset SLOW_UNTIL SLOW_FILE
 else bad "tests/slow.c doesn't compile"; fi
 part 15; } > "$work/15.log" 2>&1 &
