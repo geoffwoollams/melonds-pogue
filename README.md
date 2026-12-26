@@ -30,7 +30,7 @@ Games with local wireless play together by themselves, between copies on one com
 choose the game's own wireless mode on each. A firewall has to let UDP ports 47750 to 47765 through. More is in
 [Playing together](https://github.com/geoffwoollams/melonds-pogue/wiki/Playing-together).
 
-Saves, states and `log.txt` live in `~/.local/share/melonds-pogue/`. Nothing is ever written beside a game. When something goes wrong, see
+Saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/melonds-pogue/`. Nothing is ever written beside a game. When something goes wrong, see
 [Troubleshooting](https://github.com/geoffwoollams/melonds-pogue/wiki/Troubleshooting).
 
 ## Thanks and licences
