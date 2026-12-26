@@ -179,7 +179,7 @@ with zipfile.ZipFile(os.path.join(folder, "packed.zip"), "w", zipfile.ZIP_DEFLAT
 subprocess.run(["7z", "a", "-bso0", os.path.join(folder, "packed.7z"), os.path.join(folder, "Test Game.nds")], check=False)
 # the same games packed in other ways, with something ahead of them that doesn't get smaller; and with damage after what tells what they are
 noise = random.Random(1).randbytes(400000)
-write("ways/0.txt", noise); write("ways/Test Game.nds", bytes(test) + noise); write("homebrew/0.txt", noise); write("homebrew/homebrew.nds", game(b"####", homebrew=True))
+write("ways/0.txt", noise); write("ways/Test Game.nds", bytes(test) + random.Random(2).randbytes(400000)); write("homebrew/0.txt", noise); write("homebrew/homebrew.nds", game(b"####", homebrew=True))
 for name, what, how in (("lzma2", "ways", ["-m0=lzma2", "-ms=on"]), ("lzma", "ways", ["-m0=lzma", "-ms=on"]), ("ppmd", "ways", ["-m0=ppmd"]),
                         ("filter", "ways", ["-m0=bcj", "-m1=lzma"]), ("copy", "ways", ["-m0=copy"]), ("own", "homebrew", ["-ms=on"])):
     subprocess.run(["7z", "a", "-bso0", *how, os.path.join(folder, "ways", name + ".7z"), os.path.join(folder, what, "0.txt"),
