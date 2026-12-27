@@ -1,0 +1,58 @@
+diff --git a/src/NDS.cpp b/src/NDS.cpp
+--- a/src/NDS.cpp
++++ b/src/NDS.cpp
+@@ -829,18 +829,9 @@ u64 NDS::NextTarget()
+ {
+     u64 minEvent = UINT64_MAX;
+ 
+-    u32 mask = SchedListMask;
+-    for (int i = 0; i < Event_MAX; i++)
+-    {
+-        if (!mask) break;
+-        if (mask & 0x1)
+-        {
+-            if (SchedList[i].Timestamp < minEvent)
+-                minEvent = SchedList[i].Timestamp;
+-        }
+-
+-        mask >>= 1;
+-    }
++    // (only the events that are there: this is done for every 64 cycles)
++    for (u32 mask = SchedListMask & ((1u << Event_MAX) - 1); mask; mask &= mask - 1)
++        minEvent = std::min(minEvent, SchedList[__builtin_ctz(mask)].Timestamp);
+ 
+     u64 max = SysTimestamp + kMaxIterationCycles;
+ 
+@@ -854,24 +845,18 @@ void NDS::RunSystem(u64 timestamp)
+ {
+     SysTimestamp = timestamp;
+ 
+-    u32 mask = SchedListMask;
+-    for (int i = 0; i < Event_MAX; i++)
++    for (u32 mask = SchedListMask & ((1u << Event_MAX) - 1); mask; mask &= mask - 1)
+     {
+-        if (!mask) break;
+-        if (mask & 0x1)
+-        {
+-            SchedEvent& evt = SchedList[i];
++        int i = __builtin_ctz(mask);
++        SchedEvent& evt = SchedList[i];
+ 
+-            if (evt.Timestamp <= SysTimestamp)
+-            {
+-                SchedListMask &= ~(1<<i);
++        if (evt.Timestamp <= SysTimestamp)
++        {
++            SchedListMask &= ~(1<<i);
+ 
+-                EventFunc func = evt.Funcs[evt.FuncID];
+-                func(evt.That, evt.Param);
+-            }
++            EventFunc func = evt.Funcs[evt.FuncID];
++            func(evt.That, evt.Param);
+         }
+-
+-        mask >>= 1;
+     }
+ }
+ 

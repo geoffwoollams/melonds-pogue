@@ -2,6 +2,7 @@
 
 #include "console.h"
 #include "save.h"
+#include "watch.h"
 
 #include <miniz.h>
 #include <sys/stat.h>
@@ -49,9 +50,14 @@ bool Save(int slot)
   std::vector<uint8_t> state = console::SaveState();
   if (state.empty() || s_writing.valid()) return false;
   s_slot = slot;
+  watch::Keep(true);
   try
   {
     s_writing = std::async(std::launch::async, [path = File(slot), state = std::move(state)] {
+      const struct Kept
+      {
+        ~Kept() { watch::Keep(false); }
+      } kept;
       try
       {
         return Write(path, state);
@@ -64,6 +70,7 @@ bool Save(int slot)
   }
   catch (const std::exception&) // no more threads
   {
+    watch::Keep(false);
     return false;
   }
   return true;

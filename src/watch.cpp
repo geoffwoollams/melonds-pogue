@@ -23,13 +23,14 @@ namespace pogue::watch {
 namespace {
 
 constexpr long PATIENCE = 2000;   // milliseconds from the wish to end until it is done by force
+constexpr long LONGEST = 6000;    // the same while something is being written that would be lost
 constexpr long FOR_SAVE = 700;   // and at most this much longer for the save
 constexpr uint64_t STUCK = 1000;  // a frame that takes longer
 constexpr long LOOK_EVERY = 250;
 
 sem_t s_wanted;
 std::atomic<bool> s_ending;
-std::atomic<int> s_status;
+std::atomic<int> s_status, s_keeping;
 
 // Held by the main thread, but for when it is Away
 std::mutex s_desktop;
@@ -76,7 +77,13 @@ void EndByForce()
 void WaitForEnd()
 {
   while (sem_wait(&s_wanted)) {}
-  Sleep(PATIENCE);
+  // (in short steps: time the whole program was stopped for doesn't count)
+  constexpr long STEP = 50;
+  for (long all = 0, idle = 0; idle < PATIENCE && all < LONGEST; all += STEP)
+  {
+    Sleep(STEP);
+    idle = s_keeping > 0 ? 0 : idle + STEP;
+  }
   EndByForce();
 }
 
@@ -126,6 +133,7 @@ void End(int status)
 }
 
 bool Ending() { return s_ending; }
+void Keep(bool begins) { s_keeping += begins ? 1 : -1; }
 
 Away::Away()
 {

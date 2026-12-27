@@ -10,9 +10,12 @@ namespace pogue::watch {
 void Start();
 
 // The program should be gone soon: if it isn't in two seconds, it is ended with this status. For the main thread as it
-// goes, and for signals
+// goes, and for signals. While something is Kept it has until six seconds
 void End(int status = 0);
 bool Ending();
+
+// Something of the player's is being written, or isn't any more. From any thread
+void Keep(bool begins);
 
 // While one of these lives, the main thread uses neither SDL's window and events nor the overlay. When that takes longer
 // than a second, they are looked at in its place

@@ -334,6 +334,7 @@ stuck frame 3000 term <<< "50 press a 4
 stuck saving 3000 term <<< "50 press a 4
 60 hang frame"; unwritten saving
 stuck picture 3000 term <<< "50 hang picture"
+stuck draw 3000 term <<< "50 hang draw"
 stuck sound 3500 term <<< "50 hang sound"
 part 5; } > "$work/5.log" 2>&1 &
 { passed=0 failed=0
@@ -350,6 +351,10 @@ part 6; } > "$work/6.log" 2>&1 &
 { passed=0 failed=0
 stuck driver 4500 script <<< "50 later 1 button
 50 hang picture"
+stuck draw-close 4500 script <<< "50 later 1 close
+50 hang draw"
+stuck draw-button 4500 script <<< "50 later 1 button
+50 hang draw"
 # this opens the menu if the game is only held up, so it ends one that is frozen for ten seconds
 stuck keys 13500 script <<< "50 later 1 keys
 50 hang frame"
@@ -531,6 +536,17 @@ if cc -shared -fPIC tests/slow.c -o "$work/slow.so"; then
 31 quit"
     log slow-quit "^state 1: saved"
     [ -s "$work/slow-quit/data/states/TSTE/slot1.state" ] && ok || bad "slow-quit: quitting lost a state"
+    # and if it is told to end, for some seconds; a game that is stuck too
+    for each in term stuck; do
+        export SLOW_UNTIL=$work/slow-$each-now
+        (for ((i = 0; i < 600 * slower; i++)); do grep -qs "^told to end\|^hang" "$work/slow-$each/data/log.txt" && break; sleep 0.05; done; sleep 3.5; touch "$SLOW_UNTIL") &
+        [ $each = term ] && what="31 term" || what="31 hang frame"
+        [ $each = term ] || (for ((i = 0; i < 600 * slower; i++)); do grep -qs "^hang" "$work/slow-$each/data/log.txt" && break; sleep 0.05; done; pkill -TERM -f "^$program launch .*--title slow-$each") &
+        LD_PRELOAD=$work/slow.so play slow-$each "$game" 0 --title slow-$each <<< "30 save 1
+$what"
+        [ -s "$work/slow-$each/data/states/TSTE/slot1.state" ] && ok || bad "slow-$each: being told to end lost a state"
+    done
+    grep -q "by force" "$work/slow-term/data/log.txt" && bad "slow-term: ended by force" || ok
     unset SLOW_UNTIL SLOW_FILE
 else bad "tests/slow.c doesn't compile"; fi
 part 15; } > "$work/15.log" 2>&1 &

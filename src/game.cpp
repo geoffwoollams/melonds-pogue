@@ -76,6 +76,7 @@ struct Runner
   double fps = 0;
   bool longest_reset = true;
   uint64_t longest = 0;
+  int off = 0; // seconds in a row that weren't at the display's rate
 };
 Runner r;
 
@@ -407,13 +408,22 @@ void DoEvent(SDL_Event event)
   if (event.type != SDL_EVENT_GAMEPAD_ADDED && event.type != SDL_EVENT_GAMEPAD_REMOVED) input::Event(event);
 }
 
+void HangHere(const char* place)
+{
+  if (s_hang != place) return;
+  s_hang.clear();
+  Log("hang: %s", place);
+  const uint64_t until = SDL_GetTicks() + uint64_t(s_hang_seconds) * 1000;
+  while (SDL_GetTicks() < until || !s_hang_seconds) {}
+}
+
 void Draw()
 {
   int width, height;
   SDL_GetWindowSizeInPixels(video::Window(), &width, &height);
   const video::Pointer pointer = Pointer();
   if (TwoWindows()) video::DrawOther(OtherPlaces(), pointer);
-  video::Draw(Places(), pointer, [&] {
+  video::Draw(Places(), pointer, [] { HangHere("draw"); }, [&] {
     if (On("show_fps")) video::DrawNumber(PictureArea(), int(std::lround(r.fps)));
     pogue_overlay_gl_draw(r.gl, r.overlay, width, height);
   });
@@ -477,24 +487,17 @@ void MeasurePace()
   else if (++r.measured, now - r.measured_at >= SECOND)
   {
     r.fps = double(r.measured) * SECOND / double(now - r.measured_at);
-    // The display doesn't keep the rate it said, or a hidden window is held back
-    if (r.vsync && std::abs(r.fps / console::Rate() - 1) > 0.02)
+    // The display doesn't keep the rate it said, or a hidden window is held back. One second says nothing about it: the first
+    // frames don't wait, and loading a state holds one up
+    r.off = r.vsync && std::abs(r.fps / console::Rate() - 1) > 0.02 ? r.off + 1 : 0;
+    if (r.off >= 2)
     {
       Log("warning pace: %.2f frames a second with the display", r.fps);
       r.vsync_failed = true;
-      r.due = 0;
+      r.due = 0, r.off = 0;
     }
     r.measured_at = now, r.measured = 0;
   }
-}
-
-void HangHere(const char* place)
-{
-  if (s_hang != place) return;
-  s_hang.clear();
-  Log("hang: %s", place);
-  const uint64_t until = SDL_GetTicks() + uint64_t(s_hang_seconds) * 1000;
-  while (SDL_GetTicks() < until || !s_hang_seconds) {}
 }
 
 // For tests: what the player does while the main thread is stuck, and so can't run the script

@@ -38,8 +38,8 @@ struct Pointer
 };
 
 // Draws the console's picture in the first window, and black around it. `over` draws more into the window after that: OpenGL's state
-// is taken over from the core and given back once for all of it
-void Draw(const screens::Places& places, const Pointer& pointer, const std::function<void()>& over);
+// is taken over from the core and given back once for all of it. `first` is called where the driver is, for tests
+void Draw(const screens::Places& places, const Pointer& pointer, const std::function<void()>& first, const std::function<void()>& over);
 void DrawNumber(const Rect& where, int number); // for `over`
 // The second window, whole
 void DrawOther(const screens::Places& places, const Pointer& pointer);

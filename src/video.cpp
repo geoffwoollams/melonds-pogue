@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 // SDL's own pointer to the function in libdecor, which draws the window's frame where the desktop doesn't. Null without libdecor
 extern "C" int (*WAYLAND_libdecor_dispatch)(struct libdecor*, int timeout);
@@ -464,13 +465,16 @@ void CloseOther()
 
 SDL_Window* Other() { return s_other; }
 
-void Draw(const screens::Places& places, const Pointer& pointer, const std::function<void()>& over)
+void Draw(const screens::Places& places, const Pointer& pointer, const std::function<void()>& first, const std::function<void()>& over)
 {
   int height;
   SDL_GetWindowSizeInPixels(s_window, nullptr, &height);
+  std::optional<watch::Away> away(std::in_place); // a driver can get stuck wherever it is asked for something
   const Mine mine;
+  first();
   glClear(GL_COLOR_BUFFER_BIT);
   DrawScreens(places, pointer, 0, 0, height);
+  away.reset();
   over();
 }
 
@@ -480,11 +484,14 @@ void DrawOther(const screens::Places& places, const Pointer& pointer)
   if (!s_other || SDL_GetWindowFlags(s_other) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED) || !SDL_GL_MakeCurrent(s_other, s_context)) return;
   SDL_GetWindowSizeInPixels(s_other, nullptr, &height);
   {
-    const Mine mine;
-    glClear(GL_COLOR_BUFFER_BIT);
-    DrawScreens(places, pointer, 0, 0, height);
+    const watch::Away away;
+    {
+      const Mine mine;
+      glClear(GL_COLOR_BUFFER_BIT);
+      DrawScreens(places, pointer, 0, 0, height);
+    }
+    SDL_GL_SwapWindow(s_other);
   }
-  SDL_GL_SwapWindow(s_other);
   SDL_GL_MakeCurrent(s_window, s_context);
 }
 
