@@ -287,6 +287,7 @@ void SaveState(int slot)
   r.state_at = SDL_GetTicks();
   const bool worked = states::Save(slot);
   r.state_held = int(SDL_GetTicks() - r.state_at);
+  r.measured_at = 0, r.off = 0; // the second in which this held the game up says nothing about the display's rhythm
   if (worked) return;
   Log("state %d: error not saved", slot + 1);
   pogue_overlay_state_result(r.overlay, false);
@@ -302,6 +303,7 @@ bool LoadState(int slot)
   KeepState(true, false);
   const uint64_t start = SDL_GetTicks();
   const bool worked = states::Load(slot);
+  r.measured_at = 0, r.off = 0; // the second in which this held the game up says nothing about the display's rhythm
   Log("state %d: %s in %d ms", slot + 1, worked ? "loaded" : "error not loaded", int(SDL_GetTicks() - start));
   return worked;
 }
