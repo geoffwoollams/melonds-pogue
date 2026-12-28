@@ -60,7 +60,7 @@ miniz https://github.com/richgel999/miniz.git d10b03cc73475af673df40f06e5cefd1d5
     !/DOC/lzma-sdk.txt
     !/DOC/License.txt
     !/DOC/readme.txt
-SDL3 https://github.com/libsdl-org/SDL.git 147a8ee32dbf9ac02f3794964490687b6bbda1bc
+SDL3 https://github.com/libsdl-org/SDL.git 4efb4a0d95e8187a77f2574d197e6843e483c5bf
     /*.md
     !/README.md
     !/CREDITS.md
