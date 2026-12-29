@@ -62,6 +62,10 @@ for each in dsi.nds:dsi-only cut.nds:damaged empty.nds:damaged noise.nds:damaged
 done
 "$program" settings > "$work/settings.json"; ended settings $?; is settings "$(json "$work/settings.json" 'all("default" in x for x in d)')" True
 "$program" controllers > "$work/controllers.json" 2> /dev/null; ended controllers $?; is controllers "$(json "$work/controllers.json" 'type(d).__name__')" list
+"$program" update now 2> /dev/null; is "update takes nothing else" $? 2
+mkdir -p "$work/pogue/a/runtime"; cp "$program" "$work/pogue/a/runtime/melonds-pogue"
+is "Pogue's own copy" "$("$work/pogue/a/runtime/melonds-pogue" update 2>&1; echo $?)" "melonds-pogue: this one belongs to Pogue, which updates it
+1"
 "$program" nonsense 2> /dev/null; is "a command that isn't one" $? 2
 "$program" launch 2> /dev/null; is "launch without a game" $? 2
 

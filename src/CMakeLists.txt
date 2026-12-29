@@ -40,5 +40,5 @@ set_property(SOURCE names.c APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_LIST_
 target_compile_definitions(melonds-pogue PRIVATE MELONDS_POGUE_VERSION="${MELONDS_POGUE_VERSION}")
 target_compile_options(melonds-pogue PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-unused-parameter -Wno-unused-function>)
 target_include_directories(melonds-pogue PRIVATE ${POGUE_OVERLAY}/examples)
-target_link_libraries(melonds-pogue PRIVATE core miniz 7zip pogue-overlay-sdl3 SDL3::SDL3 Threads::Threads)
+target_link_libraries(melonds-pogue PRIVATE core miniz 7zip pogue-overlay-sdl3 pogue-update SDL3::SDL3 Threads::Threads)
 target_link_options(melonds-pogue PRIVATE -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,-z,relro,-z,now)

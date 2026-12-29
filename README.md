@@ -20,6 +20,9 @@ It plays `.nds` files, and `.zip` and `.7z` archives with one of them inside. Ga
 for the DSi alone don't run. The other commands, the keys and the buttons are in [Using it without Pogue](https://github.com/geoffwoollams/melonds-pogue/wiki/Using-it-without-Pogue), and all the
 settings in [Settings](https://github.com/geoffwoollams/melonds-pogue/wiki/Settings).
 
+`melonds-pogue update` gets the newest release and puts it in place of this one; saves, states and settings stay. Pogue updates
+the copy it has by itself.
+
 The two screens are one above the other or side by side, by the window's shape. The menu can also make one of them large, or give each a window
 on a monitor of its own. The pen is the mouse, a touch screen, or the right stick with the right trigger.
 

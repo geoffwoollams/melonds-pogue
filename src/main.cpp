@@ -6,6 +6,8 @@
 #include "roms.h"
 #include "settings.h"
 
+#include "pogue_update.h"
+
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -33,7 +35,8 @@ static constexpr char USAGE[] =
   "      --only-players       the rest are nobody's: this copy ignores them, the keyboard and mouse included\n"
   "      --windowed           starts in a window rather than full screen\n"
   "      --set NAME=VALUE     a setting\n"
-  "  melonds-pogue version\n";
+  "  melonds-pogue version\n"
+  "  melonds-pogue update                   gets the newest release and puts it in this one's place\n";
 
 static int s_log = STDERR_FILENO;
 static std::string s_ahead;
@@ -313,6 +316,13 @@ static int Main(int argc, char** argv)
   {
     std::puts(MELONDS_POGUE_VERSION);
     return 0;
+  }
+  if (command == "update" && argc == 2)
+  {
+    PogueUpdate update{};
+    update.name = "melonds-pogue";
+    update.version = MELONDS_POGUE_VERSION;
+    return pogue_update(&update);
   }
   if (command == "info" && rest.size() == 1) return PrintGames(rest[0], icons);
   if (command == "saves" && rest.size() == 1) return PrintSaves(rest[0]);
