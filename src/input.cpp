@@ -82,6 +82,7 @@ struct Device
 std::map<std::string, int> s_players; // a device's id: its port
 std::map<SDL_JoystickID, Device> s_devices; // 0: the keyboard
 bool s_only; // the devices of s_players, and no others
+PogueOverlaySDL3* s_helper;
 input::Finder s_finder;
 input::Held s_last;
 bool s_mouse; // the mouse or a finger holds the pen down
@@ -334,6 +335,16 @@ void Prepare()
   if (s_only) SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_OVERRIDE);
 }
 
+void Share(PogueOverlaySDL3* helper)
+{
+  s_helper = helper;
+  if (!s_only) return;
+  std::vector<const char*> ids;
+  for (const auto& [id, port] : s_players) ids.push_back(id.c_str());
+  static const char* none;
+  pogue_overlay_sdl3_give(helper, ids.empty() ? &none : ids.data(), int(ids.size()));
+}
+
 void Open(Finder finder)
 {
   s_finder = finder;
@@ -490,7 +501,7 @@ void Rumble(unsigned length)
   if (!length || (s_shaken_at && now - s_shaken_at < 40)) return;
   s_shaken_at = now;
   for (auto& [joystick, device] : s_devices)
-    if (device.gamepad) SDL_RumbleGamepad(device.gamepad, 0x7000, 0xA000, 80);
+    if (device.gamepad && pogue_overlay_sdl3_hears(s_helper, joystick)) SDL_RumbleGamepad(device.gamepad, 0x7000, 0xA000, 80); // (else it is another program's now)
 }
 
 } // namespace input

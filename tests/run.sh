@@ -563,5 +563,16 @@ for each in $(grep -rl --include=log.txt --include=log.old.txt "^error crashed" 
 done
 is "ended by signals nobody sent" "$(tr '\n' ';' < "$work/signals")" ""
 is "the games are as they were" "$(cd "$work/games" && find . | sort | xargs -d '\n' stat -c '%n %s %Y' | sha256sum)" "$before"
+# Several copies side by side: each made-up controller (pads.c) is for one of them
+if ! command -v xvfb-run > /dev/null || ! command -v cc > /dev/null; then echo "no xvfb-run or no C compiler here: whose the controllers are isn't tested"
+elif ! cc -shared -fPIC -O1 -o "$work/pads.so" tests/pads.c; then bad "tests/pads.c doesn't compile"
+else
+    mkdir "$work/players"
+    env -u VK_DRIVER_FILES SCREEN=1920x1080 timeout -k 5 $((300 * slower)) tests/hidden-desktop.sh x11 env __GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1 \
+        python3 -I tests/players.py "$program" "$game" "$work/players" "$work/pads.so" > "$work/players.log" 2>&1
+    grep -v '^[0-9]* [0-9]*$' "$work/players.log"
+    read -r good wrong <<< "$(grep '^[0-9]* [0-9]*$' "$work/players.log" || echo "0 1")"
+    passed=$((passed + good)) failed=$((failed + wrong))
+fi
 echo "$passed passed, $failed failed"
 [ $failed = 0 ]
