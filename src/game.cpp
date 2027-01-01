@@ -23,16 +23,22 @@
 #include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/random.h>
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <csignal>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <thread>
 
 namespace pogue {
 
@@ -80,8 +86,70 @@ struct Runner
 };
 Runner r;
 
-void Crashed(int number)
+// For a crash's lines in log.txt. Only what a signal handler may do: no printf
+char* Put(char* at, const char* text, size_t most = 60)
 {
+  while (*text && most--) *at++ = *text++;
+  return at;
+}
+
+char* PutNumber(char* at, uint64_t number, unsigned base = 16)
+{
+  if (base == 16) at = Put(at, "0x");
+  char digits[24];
+  int count = 0;
+  do digits[count++] = "0123456789abcdef"[number % base]; while (number /= base);
+  while (count) *at++ = digits[--count];
+  return at;
+}
+
+// The signal, where it happened, and each caller's file and place in it, to be looked up in the program as it was built
+void WriteCrash(int number, const siginfo_t* info, const void* context)
+{
+  const char* const name = number == SIGSEGV ? " SIGSEGV" : number == SIGBUS ? " SIGBUS" : number == SIGILL ? " SIGILL"
+                           : number == SIGFPE ? " SIGFPE" : " SIGABRT";
+  const mcontext_t& registers = static_cast<const ucontext_t*>(context)->uc_mcontext;
+#ifdef __aarch64__
+  const uint64_t counter = registers.pc;
+#else
+  const uint64_t counter = registers.gregs[REG_RIP];
+#endif
+  char line[200];
+  char* end = Put(PutNumber(Put(line, "error crashed: signal "), number, 10), name);
+  end = PutNumber(Put(end, " at "), counter);
+  // (a signal that was sent, as by abort, has no address)
+  if (info->si_code > 0) end = PutNumber(Put(end, ", for the address "), reinterpret_cast<uintptr_t>(info->si_addr));
+  *end++ = '\n';
+  [[maybe_unused]] ssize_t wrote = write(LogFile(), line, size_t(end - line));
+  void* callers[40];
+  const int count = backtrace(callers, 40);
+  for (int i = 0; i < count; ++i)
+  {
+    Dl_info where{};
+    const bool known = dladdr(callers[i], &where) && where.dli_fname;
+    const char* file = known ? where.dli_fname : "?";
+    for (const char* c = file; *c; ++c)
+      if (*c == '/') file = c + 1;
+    end = Put(Put(line, "  "), file);
+    *end++ = '+';
+    end = PutNumber(end, reinterpret_cast<uintptr_t>(callers[i]) - (known ? reinterpret_cast<uintptr_t>(where.dli_fbase) : 0));
+    *end++ = ' ';
+    end = Put(end, known && where.dli_sname ? where.dli_sname : "", 90);
+    *end++ = '\n';
+    wrote = write(LogFile(), line, size_t(end - line));
+  }
+}
+
+void Crashed(int number, siginfo_t* info, void* context)
+{
+  // A crash while the lines about one are written ends the program at once
+  static thread_local volatile std::sig_atomic_t writing;
+  if (writing)
+  {
+    std::signal(number, SIG_DFL);
+    raise(number);
+    return;
+  }
   if (!watch::Ending()) graphics::TryAnother("its driver crashed");
   save::Ending();
   save::WriteInCrash();
@@ -89,6 +157,15 @@ void Crashed(int number)
   static const char json[] = "{\"error\": {\"code\": \"crashed\", \"message\": \"the emulator stopped by mistake\"}}\n";
   [[maybe_unused]] ssize_t wrote = write(LogFile(), log, sizeof log - 1);
   wrote = write(STDOUT_FILENO, json, sizeof json - 1);
+  static std::atomic<bool> written;
+  if (!written.exchange(true))
+  {
+    writing = 1;
+    // Finding the callers takes the loader's lock: should the crash have left that held, the program still ends
+    std::signal(SIGALRM, SIG_DFL);
+    alarm(5);
+    WriteCrash(number, info, context);
+  }
   std::signal(number, SIG_DFL);
   raise(number);
 }
@@ -101,13 +178,16 @@ void HandleSignals()
   struct sigaction late{};
   late.sa_handler = [](int) { if (!watch::Ending()) graphics::TryAnother("its driver doesn't answer"); };
   sigaction(SIGALRM, &late, nullptr);
+  // The unwinder is loaded at its first use: that is now, not in the handler
+  void* first[1];
+  backtrace(first, 1);
   static uint8_t stack[1 << 16];
   const stack_t alternate{stack, 0, sizeof stack};
   sigaltstack(&alternate, nullptr);
   // The core puts one of its own before that for SIGSEGV, and passes on what isn't its
   struct sigaction crash{};
-  crash.sa_handler = Crashed;
-  crash.sa_flags = SA_ONSTACK | SA_NODEFER;
+  crash.sa_sigaction = Crashed;
+  crash.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
   for (const int number : {SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL}) sigaction(number, &crash, nullptr);
 }
 
@@ -593,7 +673,15 @@ void DoScript(const std::vector<std::string>& words)
   }
   else if (what == "fast") r.fast = value == "on", r.due = 0;
   else if (what == "menu") pogue_overlay_open(r.overlay);
-  else if (what == "crash") *static_cast<volatile int*>(nullptr) = 0;
+  else if (what == "crash")
+  {
+    const auto write = [](uintptr_t address) { *reinterpret_cast<volatile int*>(address) = 0; };
+    // A signal that was sent, an address no processor has (no page fault), a thread that runs no console, or an ordinary fault
+    if (value == "sent") raise(SIGSEGV);
+    else if (value == "wild") write(uintptr_t(1) << 63);
+    else if (value == "thread") std::thread(write, 0).join();
+    else write(0);
+  }
   else if (what == "term") raise(SIGTERM);
   else if (what == "hang")
   {

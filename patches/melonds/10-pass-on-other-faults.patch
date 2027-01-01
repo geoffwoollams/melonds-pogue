@@ -1,0 +1,71 @@
+diff --git a/src/ARMJIT_Memory.cpp b/src/ARMJIT_Memory.cpp
+--- a/src/ARMJIT_Memory.cpp
++++ b/src/ARMJIT_Memory.cpp
+@@ -203,45 +203,45 @@ void ARMJIT_Memory::SigsegvHandler(int sig, siginfo_t* info, void* rawContext)
+         // We are not interested in other signals - handle it as usual.
+         return;
+     }
+-    if (info->si_code != SEGV_MAPERR && info->si_code != SEGV_ACCERR)
++    // Only a fault of an address that can't be reached can be one of fast memory, and only on a thread that runs a console
++    if ((info->si_code == SEGV_MAPERR || info->si_code == SEGV_ACCERR) && NDS::Current)
+     {
+-        // Huh? Return.
+-        return;
+-    }
+-
+-    ucontext_t* context = (ucontext_t*)rawContext;
++        ucontext_t* context = (ucontext_t*)rawContext;
+ 
+-    FaultDescription desc {};
+-    u8* curArea = (u8*)(NDS::Current->CurCPU == 0 ? NDS::Current->JIT.Memory.FastMem9Start : NDS::Current->JIT.Memory.FastMem7Start);
++        FaultDescription desc {};
++        u8* curArea = (u8*)(NDS::Current->CurCPU == 0 ? NDS::Current->JIT.Memory.FastMem9Start : NDS::Current->JIT.Memory.FastMem7Start);
+ 
+-    desc.EmulatedFaultAddr = (u8*)info->si_addr - curArea;
+-    desc.FaultPC = (u8*)context->CONTEXT_PC;
++        desc.EmulatedFaultAddr = (u8*)info->si_addr - curArea;
++        desc.FaultPC = (u8*)context->CONTEXT_PC;
+ 
+-    if (FaultHandler(desc, *NDS::Current))
+-    {
+-        context->CONTEXT_PC = (u64)desc.FaultPC;
+-        return;
++        if (FaultHandler(desc, *NDS::Current))
++        {
++            context->CONTEXT_PC = (u64)desc.FaultPC;
++            return;
++        }
+     }
+ 
++    // All else goes to whoever had the signal before: returning would only run into the same fault again
+     struct sigaction* oldSa;
+     if (sig == SIGSEGV)
+       oldSa = &OldSaSegv;
+     else
+       oldSa = &OldSaBus;
+ 
+-    if (oldSa->sa_flags & SA_SIGINFO)
+-    {
+-      oldSa->sa_sigaction(sig, info, rawContext);
+-      return;
+-    }
+-    if (oldSa->sa_handler == SIG_DFL)
++    if (oldSa->sa_handler == SIG_DFL || oldSa->sa_handler == SIG_IGN)
+     {
++      // One that was sent (si_code of 0 or less) doesn't happen again by itself. A fault can't be ignored
++      bool sent = info->si_code <= 0;
++      if (sent && oldSa->sa_handler == SIG_IGN)
++        return;
+       signal(sig, SIG_DFL);
++      if (sent)
++        raise(sig); // delivered when this handler returns
+       return;
+     }
+-    if (oldSa->sa_handler == SIG_IGN)
++    if (oldSa->sa_flags & SA_SIGINFO)
+     {
+-      // Ignore signal
++      oldSa->sa_sigaction(sig, info, rawContext);
+       return;
+     }
+     oldSa->sa_handler(sig);

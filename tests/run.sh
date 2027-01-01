@@ -74,7 +74,7 @@ play() {
     local name=$1 path=$2 status=$3; shift 3
     local dir=$work/$name; mkdir -p "$dir"; sed "s#@#$dir/#g" > "$dir/script"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" MELONDS_POGUE_DATA="${DATA:-$dir/data}" \
-        MELONDS_POGUE_SCRIPT="$dir/script" timeout -k 5 $((60 * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
+        MELONDS_POGUE_SCRIPT="$dir/script" timeout -k 5 $((${LIMIT:-60} * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
     local got=$?
     ended "$name" $got "$status"; is "$name: exit status" $got "$status"
     [ $got = "$status" ]
@@ -254,6 +254,11 @@ part 3; } > "$work/3.log" 2>&1 &
 { passed=0 failed=0
 { play crash "$game" 139 <<< "10 crash"; } 2> /dev/null # (bash would tell of it)
 code crash crashed
+# a fault the recompiler has nothing to do with goes on to this program's handler and ends the game, rather than coming back for ever
+for each in sent wild thread; do
+    { LIMIT=20 play crash/$each "$game" 139 --set recompiler=on <<< "10 crash $each"; } 2> /dev/null
+    code crash/$each crashed; log crash/$each "^error crashed: signal 11 SIGSEGV at "
+done
 play dsi "$work/games/odd/dsi.nds" 1 <<< "1 quit"; code dsi dsi-only
 play cut "$work/games/odd/cut.nds" 1 <<< "1 quit"; code cut damaged
 for each in deflate.zip lzma2.7z; do
