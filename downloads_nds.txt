@@ -12,4 +12,5 @@
 #
 # ---- entries
 
-runtime melonds-pogue2 f1b806f0bc56f9d722df61f55aa744744079d5274645389712e088e4bbb269e9 0 https://github.com/geoffwoollams/melonds-pogue/releases/download/melonds-pogue2/melonds-pogue-x86_64.tar.xz
+runtime melonds-pogue3 e84166e9f9552cdf5c62b4f13d48e11d65d6039f1cb4b7d7ada933f00417616c 0 https://github.com/geoffwoollams/melonds-pogue/releases/download/melonds-pogue3/melonds-pogue-x86_64.tar.xz
+#contents e84166e9f9552cdf5c62b4f13d48e11d65d6039f1cb4b7d7ada933f00417616c 0f3cc1123e518d3650744fdb7ba5279349531a864a1bd05fa18bca111189d7d9
